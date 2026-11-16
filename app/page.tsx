@@ -73,7 +73,9 @@ export default function Accueil() {
           </p>
           <h1 className="mt-3 max-w-3xl font-display text-h1 font-bold text-plum sm:text-display">
             Les entreprises partenaires et leurs offres de stage,{" "}
-            <span className="rounded-sm bg-coral-soft px-1">au même endroit</span>
+            <span className="box-decoration-clone rounded-sm bg-coral-soft px-1 sm:whitespace-nowrap">
+              au même endroit
+            </span>
           </h1>
           <p className="mt-6 max-w-2xl text-title font-normal text-ink-body">
             Aujourd&apos;hui, le service relations entreprises suit ses partenaires
