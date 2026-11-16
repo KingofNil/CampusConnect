@@ -41,6 +41,7 @@ app/                  Pages et layout (App Router)
 components/           Composants React (carte d'offre, démos)
 lib/demo-data.ts      Données fictives de la démo
 public/logo/          Logo
+docs/charte-graphique/ Charte graphique (Markdown, PDF, tokens)
 .github/workflows/    Déploiement automatique
 scripts/deploy.sh     Script exécuté sur le VPS
 ecosystem.config.cjs  Configuration PM2
@@ -49,8 +50,8 @@ deploy/nginx/         Configuration Nginx
 
 ## Charte graphique
 
-La charte complète (logo, couleurs, typographie, espacements, composants, ton) est ici :
-https://claude.ai/artifact/Q4naz5PdD1Xxdi7s3ZQTTz
+La charte complète (logo, couleurs, typographie, espacements, composants, ton) est dans [`docs/charte-graphique/`](docs/charte-graphique/README.md), avec sa version PDF et ses tokens en JSON.
+Version en ligne : https://claude.ai/artifact/Q4naz5PdD1Xxdi7s3ZQTTz
 
 En résumé :
 
