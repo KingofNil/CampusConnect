@@ -1,25 +1,79 @@
 @import "tailwindcss";
 
-/* Palette CampusConnect */
-:root {
-  --creme: #f7f1e3; /* fond principal */
-  --creme-fonce: #ece2cc; /* surfaces, cartes */
-  --accent: #5c4329; /* éléments importants : boutons, en-tête */
-  --accent-hover: #46321e;
-  --encre: #1a1a1a; /* texte */
-}
+/* Tokens de la charte graphique CampusConnect
+   https://claude.ai/artifact/Q4naz5PdD1Xxdi7s3ZQTTz */
+@theme {
+  /* Couleurs */
+  --color-plum: #561243;
+  --color-plum-strong: #3d0b30;
+  --color-plum-soft: #f5eaf1;
+  --color-coral: #ff6157;
+  --color-coral-text: #a8302a;
+  --color-coral-soft: #ffe7e4;
+  --color-ink: #111111;
+  --color-ink-body: #2b2925;
+  --color-ink-muted: #5f5b53;
+  --color-ink-placeholder: #7a746b;
+  --color-bg: #f8f5f3;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #f3edea;
+  --color-line: #eee7e3;
+  --color-line-strong: #ddd3ce;
+  --color-success: #1e6b45;
+  --color-success-soft: #e4f3ea;
+  --color-warning: #9a5b00;
+  --color-warning-soft: #fff1d6;
+  --color-danger: #b42318;
+  --color-danger-soft: #fde8e6;
 
-@theme inline {
-  --color-creme: var(--creme);
-  --color-creme-fonce: var(--creme-fonce);
-  --color-accent: var(--accent);
-  --color-accent-hover: var(--accent-hover);
-  --color-encre: var(--encre);
-  --font-sans: var(--font-inter);
-  --font-serif: var(--font-serif-titre);
+  /* Polices (chargées par next/font dans layout.tsx) */
+  --font-display: var(--font-outfit), "DM Sans", system-ui, sans-serif;
+  --font-sans: var(--font-dm-sans), system-ui, sans-serif;
+
+  /* Styles de texte */
+  --text-display: 56px;
+  --text-display--line-height: 60px;
+  --text-display--letter-spacing: -0.03em;
+  --text-h1: 40px;
+  --text-h1--line-height: 44px;
+  --text-h1--letter-spacing: -0.03em;
+  --text-h2: 28px;
+  --text-h2--line-height: 34px;
+  --text-h2--letter-spacing: -0.02em;
+  --text-h3: 22px;
+  --text-h3--line-height: 28px;
+  --text-h3--letter-spacing: -0.02em;
+  --text-title: 18px;
+  --text-title--line-height: 24px;
+  --text-title--letter-spacing: -0.01em;
+  --text-body: 15px;
+  --text-body--line-height: 22px;
+  --text-small: 14px;
+  --text-small--line-height: 20px;
+  --text-caption: 13px;
+  --text-caption--line-height: 18px;
+  --text-overline: 12px;
+  --text-overline--line-height: 16px;
+  --text-overline--letter-spacing: 0.06em;
+
+  /* Rayons */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+
+  /* Ombres */
+  --shadow-xs: 0 1px 2px rgba(17, 17, 17, 0.08);
+  --shadow-search: 0 12px 32px -18px rgba(17, 17, 17, 0.25);
+  --shadow-hover: 0 10px 30px -12px rgba(17, 17, 17, 0.18);
 }
 
 body {
-  background: var(--creme);
-  color: var(--encre);
+  background: var(--color-bg);
+  color: var(--color-ink-body);
+}
+
+/* Focus clavier toujours visible : 2px plum, décalé de 2px */
+:focus-visible {
+  outline: 2px solid var(--color-plum);
+  outline-offset: 2px;
 }
