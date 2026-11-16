@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+/* Palette CampusConnect */
+:root {
+  --creme: #f7f1e3; /* fond principal */
+  --creme-fonce: #ece2cc; /* surfaces, cartes */
+  --accent: #5c4329; /* éléments importants : boutons, en-tête */
+  --accent-hover: #46321e;
+  --encre: #1a1a1a; /* texte */
+}
+
+@theme inline {
+  --color-creme: var(--creme);
+  --color-creme-fonce: var(--creme-fonce);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-encre: var(--encre);
+  --font-sans: var(--font-inter);
+  --font-serif: var(--font-serif-titre);
+}
+
+body {
+  background: var(--creme);
+  color: var(--encre);
+}
