@@ -64,7 +64,7 @@ export default function ListeOffres() {
     if (!offres) return [];
     const terme = normaliser(recherche.trim());
     return offres.filter((o) => {
-      const nomEntreprise = entreprises.get(o.entreprise_id)?.nom ?? "";
+      const nomEntreprise = entreprises.get(o.entrepriseId)?.nom ?? "";
       if (terme && !normaliser(`${o.titre} ${nomEntreprise}`).includes(terme)) return false;
       if (filtreType !== "tous" && o.type !== filtreType) return false;
       if (filtreStatut !== "toutes" && statutEffectif(o) !== filtreStatut) return false;
@@ -215,7 +215,7 @@ export default function ListeOffres() {
                 <LigneOffre
                   key={o.id}
                   offre={o}
-                  entreprise={entreprises.get(o.entreprise_id)}
+                  entreprise={entreprises.get(o.entrepriseId)}
                   enCours={enCours.includes(o.id)}
                   onBasculer={() => basculerStatut(o)}
                   onSupprimer={() => setASupprimer(o)}
@@ -281,18 +281,22 @@ function LigneOffre({
           <div className="min-w-0">
             <h3 className="text-title font-semibold text-ink">{offre.titre}</h3>
             <p className="mt-0.5 text-caption font-medium text-ink-muted">
-              {entreprise ? `${entreprise.nom} · ${entreprise.ville}` : "Entreprise inconnue"}
+              {entreprise
+                ? [entreprise.nom, entreprise.ville].filter(Boolean).join(" · ")
+                : "Entreprise inconnue"}
             </p>
-            <p className="mt-2 line-clamp-2 text-small text-ink-muted">{offre.description}</p>
+            {offre.description && (
+              <p className="mt-2 line-clamp-2 text-small text-ink-muted">{offre.description}</p>
+            )}
             <ul className="mt-3 flex flex-wrap gap-2 text-caption font-medium">
               <li>
                 <BadgeContrat contrat={offre.type} />
               </li>
               <li className="inline-flex items-center gap-1 rounded-sm bg-surface-subtle px-2.5 py-1 text-ink-body">
                 <CalendarDays size={14} aria-hidden />
-                {offre.date_limite === 0
+                {offre.dateLimite === null
                   ? "Sans date limite"
-                  : `Jusqu'au ${formaterDate(offre.date_limite)}`}
+                  : `Jusqu'au ${formaterDate(offre.dateLimite)}`}
               </li>
               {bientot && (
                 <li className="inline-flex items-center gap-1 rounded-sm bg-warning-soft px-2.5 py-1 text-warning">

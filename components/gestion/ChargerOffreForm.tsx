@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CircleAlert } from "lucide-react";
+import { idUtilisateurConnecte } from "@/app/gestion/actions";
 import OffreForm from "@/components/gestion/OffreForm";
 import { ApiError, messageErreur } from "@/lib/api/client";
 import { listerEntreprises } from "@/lib/api/entreprises";
@@ -13,15 +14,24 @@ import type { Offre } from "@/lib/offres";
 // Charge la liste des entreprises (et l'offre à modifier si un id est donné),
 // puis affiche le formulaire.
 export default function ChargerOffreForm({ id }: { id?: number }) {
-  const [donnees, setDonnees] = useState<{ entreprises: Entreprise[]; offre?: Offre } | null>(
-    null,
-  );
+  const [donnees, setDonnees] = useState<{
+    entreprises: Entreprise[];
+    offre?: Offre;
+    auteurId: number | null;
+  } | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
 
   useEffect(() => {
     let actif = true;
-    Promise.all([listerEntreprises(), id !== undefined ? recupererOffre(id) : undefined])
-      .then(([entreprises, offre]) => actif && setDonnees({ entreprises, offre }))
+    Promise.all([
+      listerEntreprises(),
+      id !== undefined ? recupererOffre(id) : undefined,
+      idUtilisateurConnecte(), // auteur de l'offre si on la crée
+    ])
+      .then(
+        ([entreprises, offre, auteurId]) =>
+          actif && setDonnees({ entreprises, offre, auteurId }),
+      )
       .catch((err) => {
         if (!actif) return;
         setErreur(
@@ -78,5 +88,11 @@ export default function ChargerOffreForm({ id }: { id?: number }) {
       </div>
     );
 
-  return <OffreForm entreprises={donnees.entreprises} offre={donnees.offre} />;
+  return (
+    <OffreForm
+      entreprises={donnees.entreprises}
+      offre={donnees.offre}
+      auteurId={donnees.auteurId}
+    />
+  );
 }

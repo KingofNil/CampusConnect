@@ -10,6 +10,7 @@ import type { Entreprise } from "@/lib/entreprises";
 import { definirFlash } from "@/lib/flash";
 import {
   estExpiree,
+  jourLimite,
   typesOffre,
   type Offre,
   type OffreInput,
@@ -22,11 +23,11 @@ type Valeurs = {
   type: TypeOffre | "";
   statut: StatutOffre;
   sansDateLimite: boolean;
-  date_limite: string;
+  dateLimite: string;
   description: string;
-  entreprise_id: string;
+  entrepriseId: string;
 };
-type Champ = "titre" | "type" | "date_limite" | "description" | "entreprise_id";
+type Champ = "titre" | "type" | "dateLimite" | "description" | "entrepriseId";
 type Erreurs = Partial<Record<Champ, string>>;
 
 function valeursInitiales(offre?: Offre): Valeurs {
@@ -36,18 +37,18 @@ function valeursInitiales(offre?: Offre): Valeurs {
       type: "",
       statut: "ouverte",
       sansDateLimite: false,
-      date_limite: "",
+      dateLimite: "",
       description: "",
-      entreprise_id: "",
+      entrepriseId: "",
     };
   return {
     titre: offre.titre,
     type: offre.type,
     statut: offre.statut,
-    sansDateLimite: offre.date_limite === 0,
-    date_limite: offre.date_limite === 0 ? "" : offre.date_limite,
-    description: offre.description,
-    entreprise_id: String(offre.entreprise_id),
+    sansDateLimite: offre.dateLimite === null,
+    dateLimite: jourLimite(offre) ?? "",
+    description: offre.description ?? "",
+    entrepriseId: String(offre.entrepriseId),
   };
 }
 
@@ -55,31 +56,33 @@ function valider(v: Valeurs): Erreurs {
   const e: Erreurs = {};
   if (!v.titre.trim()) e.titre = "Le titre de l'offre est obligatoire.";
   if (!v.type) e.type = "Choisis le type de contrat.";
-  if (!v.entreprise_id) e.entreprise_id = "Choisis l'entreprise qui propose l'offre.";
-  if (!v.sansDateLimite && !/^\d{4}-\d{2}-\d{2}$/.test(v.date_limite))
-    e.date_limite = "Choisis une date limite ou coche « Sans date limite ».";
-  if (!v.description.trim()) e.description = "La description est obligatoire.";
+  if (!v.entrepriseId) e.entrepriseId = "Choisis l'entreprise qui propose l'offre.";
+  if (!v.sansDateLimite && !/^\d{4}-\d{2}-\d{2}$/.test(v.dateLimite))
+    e.dateLimite = "Choisis une date limite ou coche « Sans date limite ».";
   return e;
 }
 
-function versInput(v: Valeurs): OffreInput {
+function versInput(v: Valeurs, auteurId: number | null): OffreInput {
   return {
     titre: v.titre.trim(),
     type: v.type as TypeOffre,
     statut: v.statut,
-    date_limite: v.sansDateLimite ? 0 : v.date_limite,
-    description: v.description.trim(),
-    entreprise_id: Number(v.entreprise_id),
+    dateLimite: v.sansDateLimite ? null : v.dateLimite,
+    description: v.description.trim() || null,
+    entrepriseId: Number(v.entrepriseId),
+    auteurId,
   };
 }
 
 type Props = {
   entreprises: Entreprise[];
+  // Utilisateur connecté : enregistré comme auteur à la création.
+  auteurId: number | null;
   // Absent : création. Présent : modification de cette offre.
   offre?: Offre;
 };
 
-export default function OffreForm({ entreprises, offre }: Props) {
+export default function OffreForm({ entreprises, auteurId, offre }: Props) {
   const router = useRouter();
   const modification = !!offre;
 
@@ -89,7 +92,9 @@ export default function OffreForm({ entreprises, offre }: Props) {
   const [envoi, setEnvoi] = useState(false);
 
   const expiree =
-    !valeurs.sansDateLimite && valeurs.date_limite !== "" && estExpiree(valeurs);
+    !valeurs.sansDateLimite &&
+    valeurs.dateLimite !== "" &&
+    estExpiree({ dateLimite: valeurs.dateLimite });
 
   function changer<K extends keyof Valeurs>(champ: K, valeur: Valeurs[K]) {
     setValeurs((v) => ({ ...v, [champ]: valeur }));
@@ -110,7 +115,8 @@ export default function OffreForm({ entreprises, offre }: Props) {
 
     setEnvoi(true);
     try {
-      const data = versInput(valeurs);
+      // En modification, on garde l'auteur d'origine.
+      const data = versInput(valeurs, offre ? offre.auteurId : auteurId);
       const resultat = offre ? await modifierOffre(offre.id, data) : await creerOffre(data);
       definirFlash(`« ${resultat.titre} » a été ${modification ? "modifiée" : "ajoutée"}.`);
       router.push("/gestion/offre");
@@ -162,14 +168,14 @@ export default function OffreForm({ entreprises, offre }: Props) {
         </div>
 
         <div>
-          <Label champ="entreprise_id" obligatoire>
+          <Label champ="entrepriseId" obligatoire>
             Entreprise
           </Label>
           <select
-            {...aria("entreprise_id")}
-            value={valeurs.entreprise_id}
-            onChange={(e) => changer("entreprise_id", e.target.value)}
-            className={classeChamp("entreprise_id")}
+            {...aria("entrepriseId")}
+            value={valeurs.entrepriseId}
+            onChange={(e) => changer("entrepriseId", e.target.value)}
+            className={classeChamp("entrepriseId")}
           >
             <option value="">Choisir une entreprise</option>
             {entreprises.map((e) => (
@@ -178,7 +184,7 @@ export default function OffreForm({ entreprises, offre }: Props) {
               </option>
             ))}
           </select>
-          <MessageErreur champ="entreprise_id" erreur={erreurs.entreprise_id} />
+          <MessageErreur champ="entrepriseId" erreur={erreurs.entrepriseId} />
         </div>
 
         <div>
@@ -202,16 +208,16 @@ export default function OffreForm({ entreprises, offre }: Props) {
         </div>
 
         <div>
-          <Label champ="date_limite" obligatoire={!valeurs.sansDateLimite}>
+          <Label champ="dateLimite" obligatoire={!valeurs.sansDateLimite}>
             Date limite
           </Label>
           <input
-            {...aria("date_limite")}
+            {...aria("dateLimite")}
             type="date"
-            value={valeurs.date_limite}
+            value={valeurs.dateLimite}
             disabled={valeurs.sansDateLimite}
-            onChange={(e) => changer("date_limite", e.target.value)}
-            className={`${classeChamp("date_limite")} disabled:bg-surface-subtle disabled:text-ink-placeholder`}
+            onChange={(e) => changer("dateLimite", e.target.value)}
+            className={`${classeChamp("dateLimite")} disabled:bg-surface-subtle disabled:text-ink-placeholder`}
           />
           <label className="mt-1 flex min-h-11 cursor-pointer items-center gap-3 text-body text-ink-body">
             <input
@@ -219,13 +225,13 @@ export default function OffreForm({ entreprises, offre }: Props) {
               checked={valeurs.sansDateLimite}
               onChange={(e) => {
                 changer("sansDateLimite", e.target.checked);
-                setErreurs((er) => ({ ...er, date_limite: undefined }));
+                setErreurs((er) => ({ ...er, dateLimite: undefined }));
               }}
               className="size-4 accent-plum"
             />
             Sans date limite
           </label>
-          <MessageErreur champ="date_limite" erreur={erreurs.date_limite} />
+          <MessageErreur champ="dateLimite" erreur={erreurs.dateLimite} />
         </div>
 
         <fieldset>
@@ -258,7 +264,7 @@ export default function OffreForm({ entreprises, offre }: Props) {
         </fieldset>
 
         <div className="md:col-span-2">
-          <Label champ="description" obligatoire>
+          <Label champ="description">
             Description
           </Label>
           <textarea
@@ -308,7 +314,9 @@ function Label({
   return (
     <label htmlFor={`offre-${champ}`} className="text-small font-semibold text-ink">
       {children}{" "}
-      {obligatoire && <span className="font-normal text-ink-muted">(obligatoire)</span>}
+      <span className="font-normal text-ink-muted">
+        {obligatoire ? "(obligatoire)" : "(facultatif)"}
+      </span>
     </label>
   );
 }

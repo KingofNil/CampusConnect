@@ -20,35 +20,46 @@ const vide: Valeurs = {
   nom: "",
   secteur: "",
   ville: "",
-  site_web: "",
-  mail: "",
-  telephone: "",
+  siteWeb: "",
+  email: "",
+  tel: "",
 };
 
+// Seul le nom est obligatoire (table ENTREPRISE) ; les autres champs sont vérifiés s'ils sont remplis.
 function valider(v: Valeurs): Erreurs {
   const e: Erreurs = {};
   if (!v.nom.trim()) e.nom = "Le nom de l'entreprise est obligatoire.";
-  if (!v.secteur.trim()) e.secteur = "Le secteur est obligatoire.";
-  if (!v.ville.trim()) e.ville = "La ville est obligatoire.";
-  if (v.site_web.trim() && !/^https?:\/\/\S+\.\S+$/.test(v.site_web.trim()))
-    e.site_web = "Saisis une URL complète, par exemple https://entreprise.fr.";
-  if (!v.mail.trim()) e.mail = "Le mail est obligatoire.";
-  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.mail.trim()))
-    e.mail = "Saisis un mail valide, par exemple contact@entreprise.fr.";
-  if (!v.telephone.trim()) e.telephone = "Le téléphone est obligatoire.";
-  else if (!/^(\+33\s?|0)[1-9]([\s.-]?\d{2}){4}$/.test(v.telephone.trim()))
-    e.telephone = "Saisis un numéro à 10 chiffres, par exemple 03 20 12 34 56.";
+  if (v.siteWeb.trim() && !/^https?:\/\/\S+\.\S+$/.test(v.siteWeb.trim()))
+    e.siteWeb = "Saisis une URL complète, par exemple https://entreprise.fr.";
+  if (v.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email.trim()))
+    e.email = "Saisis un mail valide, par exemple contact@entreprise.fr.";
+  if (v.tel.trim() && !/^(\+33\s?|0)[1-9]([\s.-]?\d{2}){4}$/.test(v.tel.trim()))
+    e.tel = "Saisis un numéro à 10 chiffres, par exemple 03 20 12 34 56.";
   return e;
 }
+
+// Champ vide → null, pour respecter « facultatif » côté base.
+const ouNull = (texte: string) => texte.trim() || null;
 
 function versInput(v: Valeurs): EntrepriseInput {
   return {
     nom: v.nom.trim(),
-    secteur: v.secteur.trim(),
-    ville: v.ville.trim(),
-    site_web: v.site_web.trim() || null,
-    mail: v.mail.trim(),
-    telephone: v.telephone.trim(),
+    secteur: ouNull(v.secteur),
+    ville: ouNull(v.ville),
+    siteWeb: ouNull(v.siteWeb),
+    email: ouNull(v.email),
+    tel: ouNull(v.tel),
+  };
+}
+
+function versValeurs(e: Entreprise): Valeurs {
+  return {
+    nom: e.nom,
+    secteur: e.secteur ?? "",
+    ville: e.ville ?? "",
+    siteWeb: e.siteWeb ?? "",
+    email: e.email ?? "",
+    tel: e.tel ?? "",
   };
 }
 
@@ -62,7 +73,7 @@ export default function EntrepriseForm({ entreprise }: Props) {
   const modification = !!entreprise;
 
   const [valeurs, setValeurs] = useState<Valeurs>(
-    entreprise ? { ...entreprise, site_web: entreprise.site_web ?? "" } : vide,
+    entreprise ? versValeurs(entreprise) : vide,
   );
   const [erreurs, setErreurs] = useState<Erreurs>({});
   const [erreurApi, setErreurApi] = useState<string | null>(null);
@@ -134,7 +145,7 @@ export default function EntrepriseForm({ entreprise }: Props) {
           <input {...props("nom")} placeholder="NordTech" autoComplete="organization" />
         </Bloc>
 
-        <Bloc champ="secteur" label="Secteur" obligatoire erreur={erreurs.secteur}>
+        <Bloc champ="secteur" label="Secteur" erreur={erreurs.secteur}>
           <input
             {...props("secteur")}
             list="secteurs-suggeres"
@@ -147,26 +158,26 @@ export default function EntrepriseForm({ entreprise }: Props) {
           </datalist>
         </Bloc>
 
-        <Bloc champ="ville" label="Ville" obligatoire erreur={erreurs.ville}>
+        <Bloc champ="ville" label="Ville" erreur={erreurs.ville}>
           <input {...props("ville")} placeholder="Lille" autoComplete="address-level2" />
         </Bloc>
 
-        <Bloc champ="site_web" label="Site web" erreur={erreurs.site_web}>
-          <input {...props("site_web")} type="url" placeholder="https://entreprise.fr" />
+        <Bloc champ="siteWeb" label="Site web" erreur={erreurs.siteWeb}>
+          <input {...props("siteWeb")} type="url" placeholder="https://entreprise.fr" />
         </Bloc>
 
-        <Bloc champ="mail" label="Mail" obligatoire erreur={erreurs.mail}>
+        <Bloc champ="email" label="Mail" erreur={erreurs.email}>
           <input
-            {...props("mail")}
+            {...props("email")}
             type="email"
             placeholder="contact@entreprise.fr"
             autoComplete="email"
           />
         </Bloc>
 
-        <Bloc champ="telephone" label="Téléphone" obligatoire erreur={erreurs.telephone}>
+        <Bloc champ="tel" label="Téléphone" erreur={erreurs.tel}>
           <input
-            {...props("telephone")}
+            {...props("tel")}
             type="tel"
             placeholder="03 20 12 34 56"
             autoComplete="tel"

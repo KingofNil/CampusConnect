@@ -5,7 +5,7 @@
 //
 // Routes attendues :
 //   GET    /offres                    → Offre[]
-//   GET    /offres?entreprise_id=:id  → Offre[] de cette entreprise
+//   GET    /offres?entrepriseId=:id  → Offre[] de cette entreprise
 //   GET    /offres?statut=ouverte     → Offre[] ouvertes (page étudiant /offres)
 //                                       (les deux filtres peuvent se combiner)
 //   GET    /offres/:id                → Offre (404 si absente)
@@ -37,23 +37,23 @@ function introuvable(id: number): never {
 }
 
 // Clôture une offre expirée avant de l'enregistrer ou de la renvoyer.
-function cloturerSiExpiree<T extends Pick<Offre, "statut" | "date_limite">>(o: T): T {
+function cloturerSiExpiree<T extends Pick<Offre, "statut" | "dateLimite">>(o: T): T {
   return estExpiree(o) && o.statut !== "clôturée" ? { ...o, statut: "clôturée" } : o;
 }
 
 // ---------- Fonctions exportées ----------
 
-export type FiltreOffres = { entreprise_id?: number; statut?: StatutOffre };
+export type FiltreOffres = { entrepriseId?: number; statut?: StatutOffre };
 
 export async function listerOffres(filtre: FiltreOffres = {}): Promise<Offre[]> {
   const garder = (o: Offre) =>
-    (filtre.entreprise_id === undefined || o.entreprise_id === filtre.entreprise_id) &&
+    (filtre.entrepriseId === undefined || o.entrepriseId === filtre.entrepriseId) &&
     (filtre.statut === undefined || o.statut === filtre.statut);
 
   if (API_URL) {
     const params = new URLSearchParams();
-    if (filtre.entreprise_id !== undefined)
-      params.set("entreprise_id", String(filtre.entreprise_id));
+    if (filtre.entrepriseId !== undefined)
+      params.set("entrepriseId", String(filtre.entrepriseId));
     if (filtre.statut) params.set("statut", filtre.statut);
     const query = params.size ? `?${params}` : "";
     const offres = await requete<Offre[]>(`${URL_OFFRES}${query}`, { cache: "no-store" });

@@ -24,6 +24,25 @@ npm run dev
 
 Puis ouvrir http://localhost:3000.
 
+## Espace école : connexion
+
+`/gestion` est réservé aux comptes connectés (identifiant = mail). Comptes de démo :
+
+| Mail | Mot de passe | Rôle |
+|---|---|---|
+| `admin@campusconnect.fr` | `Admin2026!` | admin (gère aussi les comptes) |
+| `gestionnaire@campusconnect.fr` | `Gestion2026!` | gestionnaire |
+
+Les comptes sont gardés en mémoire côté serveur (`lib/auth/utilisateurs.ts`) en attendant la base : ceux créés depuis `/gestion/comptes` disparaissent au redémarrage. Les mots de passe sont hashés avec bcrypt.
+
+La session est un cookie httpOnly signé (JWT). **En production, la variable `SESSION_SECRET` est obligatoire** (32 caractères minimum), par exemple dans `.env.production` sur le serveur :
+
+```bash
+echo "SESSION_SECRET=$(openssl rand -hex 32)" >> .env.production
+```
+
+En développement, un secret fixe est utilisé si elle est absente.
+
 | Commande | Rôle |
 |---|---|
 | `npm run dev` | Serveur de développement |
@@ -39,7 +58,10 @@ app/                  Pages et layout (App Router)
   layout.tsx          Layout racine
   page.tsx            Page d'accueil (choix de l'espace)
   offres/             Espace étudiant : offres ouvertes, lecture seule
-  gestion/            Espace école : entreprises et offres (CRUD)
+  gestion/            Espace école (connexion requise) : entreprises, offres, comptes
+  connexion/          Page de connexion
+proxy.ts              Redirige vers /connexion sans session valide
+lib/auth/             Comptes, session (JWT) et contrôle d'accès
 components/           Composants React
 lib/                  Modèles, données en dur et helpers
 lib/api/              Requêtes API (données en dur tant que NEXT_PUBLIC_API_URL n'est pas défini)

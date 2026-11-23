@@ -40,7 +40,7 @@ export default function ListeEntreprises() {
       .then(([liste, offres]) => {
         if (!actif) return;
         const compte: Record<number, number> = {};
-        for (const o of offres) compte[o.entreprise_id] = (compte[o.entreprise_id] ?? 0) + 1;
+        for (const o of offres) compte[o.entrepriseId] = (compte[o.entrepriseId] ?? 0) + 1;
         setNbOffres(compte);
         setEntreprises(liste);
       })
@@ -55,7 +55,7 @@ export default function ListeEntreprises() {
     const terme = normaliser(recherche.trim());
     if (!terme) return entreprises;
     return entreprises.filter((e) =>
-      normaliser(`${e.nom} ${e.secteur} ${e.ville}`).includes(terme),
+      normaliser(`${e.nom} ${e.secteur ?? ""} ${e.ville ?? ""}`).includes(terme),
     );
   }, [entreprises, recherche]);
 
@@ -162,35 +162,41 @@ export default function ListeEntreprises() {
                       <div className="min-w-0">
                         <h3 className="text-title font-semibold text-ink">{e.nom}</h3>
                         <p className="mt-0.5 text-caption font-medium text-ink-muted">
-                          {e.secteur}
+                          {e.secteur ?? "Secteur non renseigné"}
                         </p>
                         <ul className="mt-3 flex flex-wrap gap-2 text-caption font-medium">
-                          <Etiquette icone={<MapPin size={14} />}>{e.ville}</Etiquette>
+                          {e.ville && (
+                            <Etiquette icone={<MapPin size={14} />}>{e.ville}</Etiquette>
+                          )}
                           <Etiquette icone={<Briefcase size={14} />}>
                             {nbOffres[e.id] ?? 0} offre{(nbOffres[e.id] ?? 0) > 1 ? "s" : ""}
                           </Etiquette>
-                          <Etiquette icone={<Mail size={14} />}>
-                            <a href={`mailto:${e.mail}`} className="hover:underline">
-                              {e.mail}
-                            </a>
-                          </Etiquette>
-                          <Etiquette icone={<Phone size={14} />}>
-                            <a
-                              href={`tel:${e.telephone.replace(/[\s.-]/g, "")}`}
-                              className="hover:underline"
-                            >
-                              {e.telephone}
-                            </a>
-                          </Etiquette>
-                          {e.site_web && (
+                          {e.email && (
+                            <Etiquette icone={<Mail size={14} />}>
+                              <a href={`mailto:${e.email}`} className="hover:underline">
+                                {e.email}
+                              </a>
+                            </Etiquette>
+                          )}
+                          {e.tel && (
+                            <Etiquette icone={<Phone size={14} />}>
+                              <a
+                                href={`tel:${e.tel.replace(/[\s.-]/g, "")}`}
+                                className="hover:underline"
+                              >
+                                {e.tel}
+                              </a>
+                            </Etiquette>
+                          )}
+                          {e.siteWeb && (
                             <Etiquette icone={<ExternalLink size={14} />}>
                               <a
-                                href={e.site_web}
+                                href={e.siteWeb}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="hover:underline"
                               >
-                                {e.site_web.replace(/^https?:\/\//, "")}
+                                {e.siteWeb.replace(/^https?:\/\//, "")}
                               </a>
                             </Etiquette>
                           )}

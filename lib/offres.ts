@@ -1,18 +1,20 @@
-// Modèle « Offre » et données en dur.
+// Modèle « Offre » (table OFFRE) et données en dur.
 // Les données seront remplacées par l'API (voir lib/api/offres.ts).
 
 export type TypeOffre = "Stage" | "Alternance";
 export type StatutOffre = "ouverte" | "clôturée";
 
 export type Offre = {
-  id: number;
-  titre: string;
-  type: TypeOffre;
+  id: number; // PK, auto-incrémenté
+  titre: string; // obligatoire
+  type: TypeOffre; // obligatoire
   statut: StatutOffre;
-  // Date limite incluse, au format AAAA-MM-JJ. 0 = pas de date limite.
-  date_limite: string | 0;
-  description: string;
-  entreprise_id: number;
+  description: string | null;
+  // DateTime côté base, null = pas de date limite. La date est incluse.
+  // Le front envoie « AAAA-MM-JJ » et accepte un ISO complet en retour.
+  dateLimite: string | null;
+  entrepriseId: number; // FK → ENTREPRISE.id, obligatoire
+  auteurId: number | null; // FK → UTILISATEUR.id, facultatif
 };
 
 // Ce qu'on envoie à l'API pour créer ou modifier une offre (sans l'id).
@@ -26,30 +28,33 @@ export const offresGestionDemo: Offre[] = [
     titre: "Développeur·se web full-stack",
     type: "Stage",
     statut: "ouverte",
-    date_limite: "2027-01-15",
+    dateLimite: "2027-01-15",
     description:
       "Participation au développement d'une application interne en Next.js et Node.js, au sein d'une équipe de 5 personnes.",
-    entreprise_id: 1,
+    entrepriseId: 1,
+    auteurId: 1,
   },
   {
     id: 2,
     titre: "Développeur·se frontend React",
     type: "Alternance",
     statut: "ouverte",
-    date_limite: 0,
+    dateLimite: null,
     description:
       "Intégration des maquettes et création de composants React pour les sites de nos clients.",
-    entreprise_id: 2,
+    entrepriseId: 2,
+    auteurId: 1,
   },
   {
     id: 3,
     titre: "Data analyst junior",
     type: "Stage",
     statut: "ouverte",
-    date_limite: "2026-11-26",
+    dateLimite: "2026-11-26",
     description:
       "Analyse des données de consommation énergétique et création de tableaux de bord.",
-    entreprise_id: 3,
+    entrepriseId: 3,
+    auteurId: 1,
   },
   {
     id: 4,
@@ -57,28 +62,31 @@ export const offresGestionDemo: Offre[] = [
     type: "Alternance",
     statut: "ouverte",
     // Date passée : l'offre est clôturée automatiquement.
-    date_limite: "2026-10-31",
+    dateLimite: "2026-10-31",
     description:
       "Maintenance du parc informatique, supervision du réseau et support aux utilisateurs.",
-    entreprise_id: 4,
+    entrepriseId: 4,
+    auteurId: 1,
   },
   {
     id: 5,
     titre: "Designer UX/UI",
     type: "Stage",
     statut: "clôturée",
-    date_limite: 0,
+    dateLimite: null,
     description: "Conception d'interfaces et tests utilisateurs pour une application mobile.",
-    entreprise_id: 5,
+    entrepriseId: 5,
+    auteurId: 1,
   },
   {
     id: 6,
     titre: "Développeur·se back-end PHP",
     type: "Stage",
     statut: "ouverte",
-    date_limite: "2027-03-01",
+    dateLimite: "2027-03-01",
     description: "Évolution d'une API Symfony et écriture de tests automatisés.",
-    entreprise_id: 1,
+    entrepriseId: 1,
+    auteurId: 1,
   },
 ];
 
@@ -92,30 +100,37 @@ export function aujourdhui(): string {
   return `${d.getFullYear()}-${mm}-${jj}`;
 }
 
+// « 2027-01-15 » ou « 2027-01-15T00:00:00.000Z » → « 2027-01-15 » ; null si pas de limite.
+export function jourLimite(offre: Pick<Offre, "dateLimite">): string | null {
+  return offre.dateLimite ? offre.dateLimite.slice(0, 10) : null;
+}
+
 // La date limite est incluse : l'offre expire le lendemain.
-export function estExpiree(offre: Pick<Offre, "date_limite">): boolean {
-  return offre.date_limite !== 0 && offre.date_limite < aujourdhui();
+export function estExpiree(offre: Pick<Offre, "dateLimite">): boolean {
+  const jour = jourLimite(offre);
+  return jour !== null && jour < aujourdhui();
 }
 
 // Statut réel : une offre dont la date limite est passée est toujours clôturée.
-export function statutEffectif(offre: Pick<Offre, "statut" | "date_limite">): StatutOffre {
+export function statutEffectif(offre: Pick<Offre, "statut" | "dateLimite">): StatutOffre {
   return estExpiree(offre) ? "clôturée" : offre.statut;
 }
 
-function versDate(iso: string): Date {
-  const [a, m, j] = iso.split("-").map(Number);
+function versDate(jour: string): Date {
+  const [a, m, j] = jour.split("-").map(Number);
   return new Date(a, m - 1, j);
 }
 
 // Nombre de jours avant la date limite (0 = dernier jour). null si pas de date limite.
-export function joursRestants(offre: Pick<Offre, "date_limite">): number | null {
-  if (offre.date_limite === 0) return null;
-  const ms = versDate(offre.date_limite).getTime() - versDate(aujourdhui()).getTime();
+export function joursRestants(offre: Pick<Offre, "dateLimite">): number | null {
+  const jour = jourLimite(offre);
+  if (jour === null) return null;
+  const ms = versDate(jour).getTime() - versDate(aujourdhui()).getTime();
   return Math.round(ms / 86_400_000);
 }
 
-export function formaterDate(iso: string): string {
-  return versDate(iso).toLocaleDateString("fr-FR", {
+export function formaterDate(dateIso: string): string {
+  return versDate(dateIso.slice(0, 10)).toLocaleDateString("fr-FR", {
     day: "numeric",
     month: "short",
     year: "numeric",

@@ -108,7 +108,7 @@ export default function OffresEtudiant() {
                     <CarteOffreEtudiant
                       key={o.id}
                       offre={o}
-                      entreprise={entreprises.get(o.entreprise_id)}
+                      entreprise={entreprises.get(o.entrepriseId)}
                     />
                   ))}
                 </div>

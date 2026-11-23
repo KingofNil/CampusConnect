@@ -25,7 +25,9 @@ export default function CarteOffreEtudiant({
         <div className="min-w-0">
           <h3 className="text-title font-semibold text-ink">{offre.titre}</h3>
           <p className="mt-0.5 text-caption font-medium text-ink-muted">
-            {entreprise ? `${entreprise.nom} · ${entreprise.secteur}` : "Entreprise inconnue"}
+            {entreprise
+              ? [entreprise.nom, entreprise.secteur].filter(Boolean).join(" · ")
+              : "Entreprise inconnue"}
           </p>
         </div>
       </div>
@@ -34,38 +36,44 @@ export default function CarteOffreEtudiant({
         <li>
           <BadgeContrat contrat={offre.type} />
         </li>
-        {entreprise && (
+        {entreprise?.ville && (
           <Etiquette icone={<MapPin size={14} />}>{entreprise.ville}</Etiquette>
         )}
         <Etiquette icone={<CalendarDays size={14} />}>
-          {offre.date_limite === 0
+          {offre.dateLimite === null
             ? "Sans date limite"
             : jours !== null && jours <= 7
               ? jours === 0
                 ? "Dernier jour pour postuler"
                 : `Plus que ${jours} j pour postuler`
-              : `Jusqu'au ${formaterDate(offre.date_limite)}`}
+              : `Jusqu'au ${formaterDate(offre.dateLimite)}`}
         </Etiquette>
       </ul>
 
-      <p className="mt-4 text-small text-ink-body">{offre.description}</p>
+      {offre.description && (
+        <p className="mt-4 text-small text-ink-body">{offre.description}</p>
+      )}
 
-      {entreprise && (
+      {entreprise && (entreprise.email || entreprise.tel || entreprise.siteWeb) && (
         <div className="mt-4 border-t border-line pt-4">
           <p className="text-overline font-semibold uppercase text-ink-muted">Contact</p>
           <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-small font-medium">
-            <Contact icone={<Mail size={16} />} href={`mailto:${entreprise.mail}`}>
-              {entreprise.mail}
-            </Contact>
-            <Contact
-              icone={<Phone size={16} />}
-              href={`tel:${entreprise.telephone.replace(/[\s.-]/g, "")}`}
-            >
-              {entreprise.telephone}
-            </Contact>
-            {entreprise.site_web && (
-              <Contact icone={<ExternalLink size={16} />} href={entreprise.site_web} externe>
-                {entreprise.site_web.replace(/^https?:\/\//, "")}
+            {entreprise.email && (
+              <Contact icone={<Mail size={16} />} href={`mailto:${entreprise.email}`}>
+                {entreprise.email}
+              </Contact>
+            )}
+            {entreprise.tel && (
+              <Contact
+                icone={<Phone size={16} />}
+                href={`tel:${entreprise.tel.replace(/[\s.-]/g, "")}`}
+              >
+                {entreprise.tel}
+              </Contact>
+            )}
+            {entreprise.siteWeb && (
+              <Contact icone={<ExternalLink size={16} />} href={entreprise.siteWeb} externe>
+                {entreprise.siteWeb.replace(/^https?:\/\//, "")}
               </Contact>
             )}
           </ul>

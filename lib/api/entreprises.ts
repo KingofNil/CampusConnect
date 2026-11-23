@@ -83,11 +83,11 @@ export async function modifierEntreprise(
 // 3. seulement alors, supprime l'entreprise.
 // Si une étape échoue, l'entreprise n'est pas supprimée.
 export async function supprimerEntreprise(id: number): Promise<{ offresSupprimees: number }> {
-  const offres = await listerOffres({ entreprise_id: id });
+  const offres = await listerOffres({ entrepriseId: id });
   // allSettled : on tente toutes les suppressions, la vérification ci-dessous tranche.
   await Promise.allSettled(offres.map((o) => supprimerOffre(o.id)));
 
-  const restantes = await listerOffres({ entreprise_id: id });
+  const restantes = await listerOffres({ entrepriseId: id });
   if (restantes.length > 0)
     throw new ApiError(
       `${restantes.length} offre${restantes.length > 1 ? "s n'ont" : " n'a"} pas pu être supprimée${restantes.length > 1 ? "s" : ""} : l'entreprise est conservée.`,
