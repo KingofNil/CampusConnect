@@ -58,6 +58,11 @@ export default function Accueil() {
                 Démo
               </a>
             </li>
+            <li>
+              <Link href="/offres" className="rounded-md px-3 py-2 hover:bg-surface-subtle">
+                Offres
+              </Link>
+            </li>
             <li className="ml-2 hidden rounded-full bg-plum-soft px-3 py-1 text-caption font-medium text-plum sm:block">
               Version démo
             </li>

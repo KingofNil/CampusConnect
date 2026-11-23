@@ -6,6 +6,8 @@
 // Routes attendues :
 //   GET    /offres                    → Offre[]
 //   GET    /offres?entreprise_id=:id  → Offre[] de cette entreprise
+//   GET    /offres?statut=ouverte     → Offre[] ouvertes (page étudiant /offres)
+//                                       (les deux filtres peuvent se combiner)
 //   GET    /offres/:id                → Offre (404 si absente)
 //   POST   /offres                    → Offre créée (corps : OffreInput)
 //   PUT    /offres/:id                → Offre modifiée (corps : OffreInput)
@@ -41,19 +43,28 @@ function cloturerSiExpiree<T extends Pick<Offre, "statut" | "date_limite">>(o: T
 
 // ---------- Fonctions exportées ----------
 
-export async function listerOffres(filtre?: { entreprise_id?: number }): Promise<Offre[]> {
+export type FiltreOffres = { entreprise_id?: number; statut?: StatutOffre };
+
+export async function listerOffres(filtre: FiltreOffres = {}): Promise<Offre[]> {
+  const garder = (o: Offre) =>
+    (filtre.entreprise_id === undefined || o.entreprise_id === filtre.entreprise_id) &&
+    (filtre.statut === undefined || o.statut === filtre.statut);
+
   if (API_URL) {
-    const query =
-      filtre?.entreprise_id !== undefined ? `?entreprise_id=${filtre.entreprise_id}` : "";
+    const params = new URLSearchParams();
+    if (filtre.entreprise_id !== undefined)
+      params.set("entreprise_id", String(filtre.entreprise_id));
+    if (filtre.statut) params.set("statut", filtre.statut);
+    const query = params.size ? `?${params}` : "";
     const offres = await requete<Offre[]>(`${URL_OFFRES}${query}`, { cache: "no-store" });
-    return offres.map(cloturerSiExpiree);
+    // On clôture puis refiltre : une offre expirée ne passe jamais pour ouverte,
+    // même si l'API ne l'a pas encore clôturée.
+    return offres.map(cloturerSiExpiree).filter(garder);
   }
 
   await attendre();
   memoire = memoire.map(cloturerSiExpiree);
-  return memoire
-    .filter((o) => filtre?.entreprise_id === undefined || o.entreprise_id === filtre.entreprise_id)
-    .map((o) => ({ ...o }));
+  return memoire.filter(garder).map((o) => ({ ...o }));
 }
 
 export async function recupererOffre(id: number): Promise<Offre> {
