@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   CircleAlert,
   CircleCheck,
@@ -12,19 +12,16 @@ import {
   Phone,
   Plus,
   Search,
+  Briefcase,
   Trash2,
 } from "lucide-react";
+import DialogueConfirmation from "@/components/gestion/DialogueConfirmation";
+import { messageErreur } from "@/lib/api/client";
 import { listerEntreprises, supprimerEntreprise } from "@/lib/api/entreprises";
+import { listerOffres } from "@/lib/api/offres";
 import type { Entreprise } from "@/lib/entreprises";
 import { effacerFlash, lireFlash } from "@/lib/flash";
-
-// Ignore les accents et la casse : « etoile » trouve « L'Étoile du Nord »
-function normaliser(texte: string) {
-  return texte
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase();
-}
+import { normaliser } from "@/lib/texte";
 
 export default function ListeEntreprises() {
   const [entreprises, setEntreprises] = useState<Entreprise[] | null>(null);
@@ -33,14 +30,21 @@ export default function ListeEntreprises() {
   const [recherche, setRecherche] = useState("");
   const [aSupprimer, setASupprimer] = useState<Entreprise | null>(null);
   const [suppression, setSuppression] = useState(false);
-  const dialogue = useRef<HTMLDialogElement>(null);
+  // Nombre d'offres par entreprise (affiché sur la fiche et dans la confirmation)
+  const [nbOffres, setNbOffres] = useState<Record<number, number>>({});
 
   useEffect(() => {
     let actif = true;
     effacerFlash(); // le message du formulaire est affiché une seule fois
-    listerEntreprises()
-      .then((liste) => actif && setEntreprises(liste))
-      .catch((err) => actif && setErreur(err instanceof Error ? err.message : String(err)));
+    Promise.all([listerEntreprises(), listerOffres()])
+      .then(([liste, offres]) => {
+        if (!actif) return;
+        const compte: Record<number, number> = {};
+        for (const o of offres) compte[o.entreprise_id] = (compte[o.entreprise_id] ?? 0) + 1;
+        setNbOffres(compte);
+        setEntreprises(liste);
+      })
+      .catch((err) => actif && setErreur(messageErreur(err)));
     return () => {
       actif = false;
     };
@@ -55,29 +59,23 @@ export default function ListeEntreprises() {
     );
   }, [entreprises, recherche]);
 
-  function demanderSuppression(e: Entreprise) {
-    setASupprimer(e);
-    dialogue.current?.showModal();
-  }
-
-  function fermerDialogue() {
-    dialogue.current?.close();
-  }
-
   async function confirmerSuppression() {
     if (!aSupprimer) return;
     setSuppression(true);
     setErreur(null);
+    setSucces(null);
     try {
-      await supprimerEntreprise(aSupprimer.id);
+      const { offresSupprimees: n } = await supprimerEntreprise(aSupprimer.id);
       setEntreprises((liste) => liste?.filter((e) => e.id !== aSupprimer.id) ?? null);
-      setSucces(`« ${aSupprimer.nom} » a été supprimée.`);
-      fermerDialogue();
+      setSucces(
+        `« ${aSupprimer.nom} » a été supprimée` +
+          (n > 0 ? `, avec ${n} offre${n > 1 ? "s" : ""}.` : "."),
+      );
     } catch (err) {
-      setErreur(err instanceof Error ? err.message : String(err));
-      fermerDialogue();
+      setErreur(messageErreur(err));
     } finally {
       setSuppression(false);
+      setASupprimer(null);
     }
   }
 
@@ -168,6 +166,9 @@ export default function ListeEntreprises() {
                         </p>
                         <ul className="mt-3 flex flex-wrap gap-2 text-caption font-medium">
                           <Etiquette icone={<MapPin size={14} />}>{e.ville}</Etiquette>
+                          <Etiquette icone={<Briefcase size={14} />}>
+                            {nbOffres[e.id] ?? 0} offre{(nbOffres[e.id] ?? 0) > 1 ? "s" : ""}
+                          </Etiquette>
                           <Etiquette icone={<Mail size={14} />}>
                             <a href={`mailto:${e.mail}`} className="hover:underline">
                               {e.mail}
@@ -208,7 +209,7 @@ export default function ListeEntreprises() {
                       </Link>
                       <button
                         type="button"
-                        onClick={() => demanderSuppression(e)}
+                        onClick={() => setASupprimer(e)}
                         aria-label={`Supprimer « ${e.nom} »`}
                         className="inline-flex min-h-11 items-center gap-2 rounded-md border border-line-strong px-4 text-small font-semibold text-danger hover:bg-danger-soft"
                       >
@@ -234,37 +235,23 @@ export default function ListeEntreprises() {
       ) : null}
 
       {/* Confirmation de suppression */}
-      <dialog
-        ref={dialogue}
-        onClose={() => setASupprimer(null)}
-        aria-labelledby="titre-suppression"
-        className="m-auto w-[min(440px,calc(100%-32px))] rounded-lg border border-line bg-surface p-6 shadow-hover backdrop:bg-ink/40"
+      <DialogueConfirmation
+        ouvert={aSupprimer !== null}
+        titre="Supprimer cette entreprise ?"
+        libelleConfirmer="Supprimer la fiche"
+        enCours={suppression}
+        onConfirmer={confirmerSuppression}
+        onFermer={() => !suppression && setASupprimer(null)}
       >
-        <h2 id="titre-suppression" className="font-display text-h3 font-bold text-ink">
-          Supprimer cette entreprise ?
-        </h2>
-        <p className="mt-2 text-body text-ink-body">
-          La fiche « {aSupprimer?.nom} » sera définitivement supprimée.
-        </p>
-        <div className="mt-6 flex flex-wrap justify-end gap-3">
-          <button
-            type="button"
-            onClick={fermerDialogue}
-            disabled={suppression}
-            className="min-h-11 rounded-md px-5 font-semibold text-plum hover:bg-surface-subtle"
-          >
-            Annuler
-          </button>
-          <button
-            type="button"
-            onClick={confirmerSuppression}
-            disabled={suppression}
-            className="min-h-11 rounded-md bg-danger px-5 font-semibold text-surface hover:opacity-90 disabled:cursor-wait disabled:opacity-70"
-          >
-            {suppression ? "Suppression…" : "Supprimer la fiche"}
-          </button>
-        </div>
-      </dialog>
+        <p>La fiche « {aSupprimer?.nom} » sera définitivement supprimée.</p>
+        {aSupprimer && (nbOffres[aSupprimer.id] ?? 0) > 0 && (
+          <p className="rounded-md bg-warning-soft px-3 py-2 text-small font-medium text-warning">
+            {nbOffres[aSupprimer.id] > 1
+              ? `Ses ${nbOffres[aSupprimer.id]} offres seront aussi supprimées.`
+              : "Son offre sera aussi supprimée."}
+          </p>
+        )}
+      </DialogueConfirmation>
     </div>
   );
 }

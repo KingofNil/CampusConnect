@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CircleAlert } from "lucide-react";
 import EntrepriseForm from "@/components/gestion/EntrepriseForm";
-import { ApiError, recupererEntreprise } from "@/lib/api/entreprises";
+import { ApiError } from "@/lib/api/client";
+import { recupererEntreprise } from "@/lib/api/entreprises";
 import type { Entreprise } from "@/lib/entreprises";
 
 // Charge la fiche puis affiche le formulaire pré-rempli.

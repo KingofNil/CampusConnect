@@ -1,59 +1,28 @@
 // Requêtes API pour les fiches entreprise.
+// Voir lib/api/client.ts pour le branchement sur la vraie API.
 //
-// Tant que NEXT_PUBLIC_API_URL n'est pas défini, les fonctions travaillent sur
-// les données en dur (lib/entreprises.ts), gardées en mémoire côté navigateur :
-// les ajouts, modifications et suppressions tiennent jusqu'au rechargement.
-//
-// Quand l'API existera, il suffira de définir dans .env.local :
-//   NEXT_PUBLIC_API_URL=https://api.exemple.fr
 // Routes attendues :
 //   GET    /entreprises        → Entreprise[]
 //   GET    /entreprises/:id    → Entreprise (404 si absente)
 //   POST   /entreprises        → Entreprise créée (corps : EntrepriseInput)
 //   PUT    /entreprises/:id    → Entreprise modifiée (corps : EntrepriseInput)
 //   DELETE /entreprises/:id    → 204
+//
+// Supprimer une entreprise supprime d'abord ses offres (voir supprimerEntreprise).
 
+import { API_URL, ApiError, attendre, requete } from "@/lib/api/client";
+import { listerOffres, supprimerOffre } from "@/lib/api/offres";
 import {
   entreprisesDemo,
   type Entreprise,
   type EntrepriseInput,
 } from "@/lib/entreprises";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "");
 const URL_ENTREPRISES = `${API_URL}/entreprises`;
-
-export class ApiError extends Error {
-  constructor(
-    message: string,
-    public status: number,
-  ) {
-    super(message);
-    this.name = "ApiError";
-  }
-}
-
-async function requete<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
-    ...init,
-    headers: { "Content-Type": "application/json", ...init?.headers },
-  });
-  if (!res.ok) {
-    throw new ApiError(
-      `La requête a échoué (${res.status} ${res.statusText}).`,
-      res.status,
-    );
-  }
-  // 204 No Content : rien à lire
-  if (res.status === 204) return undefined as T;
-  return res.json() as Promise<T>;
-}
 
 // ---------- Données en dur (en attendant l'API) ----------
 
 let memoire: Entreprise[] = entreprisesDemo.map((e) => ({ ...e }));
-
-// Simule un petit délai réseau pour voir les états de chargement.
-const attendre = () => new Promise((r) => setTimeout(r, 200));
 
 function introuvable(id: number): never {
   throw new ApiError(`Entreprise ${id} introuvable.`, 404);
@@ -108,11 +77,29 @@ export async function modifierEntreprise(
   return { ...entreprise };
 }
 
-export async function supprimerEntreprise(id: number): Promise<void> {
-  if (API_URL)
-    return requete<void>(`${URL_ENTREPRISES}/${id}`, { method: "DELETE" });
+// Supprime l'entreprise ET ses offres :
+// 1. supprime chaque offre rattachée ;
+// 2. vérifie auprès de l'API qu'il n'en reste aucune ;
+// 3. seulement alors, supprime l'entreprise.
+// Si une étape échoue, l'entreprise n'est pas supprimée.
+export async function supprimerEntreprise(id: number): Promise<{ offresSupprimees: number }> {
+  const offres = await listerOffres({ entreprise_id: id });
+  // allSettled : on tente toutes les suppressions, la vérification ci-dessous tranche.
+  await Promise.allSettled(offres.map((o) => supprimerOffre(o.id)));
 
-  await attendre();
-  if (!memoire.some((e) => e.id === id)) introuvable(id);
-  memoire = memoire.filter((e) => e.id !== id);
+  const restantes = await listerOffres({ entreprise_id: id });
+  if (restantes.length > 0)
+    throw new ApiError(
+      `${restantes.length} offre${restantes.length > 1 ? "s n'ont" : " n'a"} pas pu être supprimée${restantes.length > 1 ? "s" : ""} : l'entreprise est conservée.`,
+      409,
+    );
+
+  if (API_URL) {
+    await requete<void>(`${URL_ENTREPRISES}/${id}`, { method: "DELETE" });
+  } else {
+    await attendre();
+    if (!memoire.some((e) => e.id === id)) introuvable(id);
+    memoire = memoire.filter((e) => e.id !== id);
+  }
+  return { offresSupprimees: offres.length };
 }
