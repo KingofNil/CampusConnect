@@ -1,8 +1,9 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { ouvrirSession } from "@/lib/auth/session";
+import { fermerSession, ouvrirSession } from "@/lib/auth/session";
 import { verifierIdentifiants } from "@/lib/auth/utilisateurs";
+import { espaceDuRole } from "@/lib/roles";
 
 export type EtatConnexion = {
   erreur?: string;
@@ -20,7 +21,7 @@ export async function seConnecter(
   const champs: EtatConnexion["champs"] = {};
   if (!email) champs.email = "Le mail est obligatoire.";
   else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
-    champs.email = "Saisis un mail valide, par exemple prenom.nom@ecole.fr.";
+    champs.email = "Saisis un mail valide, par exemple prenom.nom@exemple.fr.";
   if (!motDePasse) champs.motDePasse = "Le mot de passe est obligatoire.";
   if (champs.email || champs.motDePasse) return { champs, email };
 
@@ -28,6 +29,24 @@ export async function seConnecter(
   // Même message dans les deux cas : on ne révèle pas si le mail existe.
   if (!utilisateur) return { erreur: "Mail ou mot de passe incorrect.", email };
 
-  await ouvrirSession({ utilisateurId: utilisateur.id, role: utilisateur.role });
-  redirect("/gestion");
+  try {
+    await ouvrirSession({ utilisateurId: utilisateur.id, role: utilisateur.role });
+  } catch (err) {
+    // Typiquement : SESSION_SECRET absent en production. Le détail va dans les logs
+    // du serveur (pm2 logs), l'utilisateur voit un message clair au lieu d'une page d'erreur.
+    console.error("[connexion] impossible d'ouvrir la session :", err);
+    return {
+      erreur:
+        "La connexion est indisponible : le serveur n'est pas configuré (SESSION_SECRET). Contacte l'administrateur.",
+      email,
+    };
+  }
+  // Chaque rôle arrive dans son espace, quelle que soit la page de connexion utilisée.
+  redirect(espaceDuRole(utilisateur.role));
+}
+
+// Déconnexion (tous les espaces).
+export async function seDeconnecter() {
+  await fermerSession();
+  redirect("/");
 }

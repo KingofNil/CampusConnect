@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { CircleAlert, TriangleAlert } from "lucide-react";
+import { CircleAlert, Info, TriangleAlert } from "lucide-react";
 import { messageErreur } from "@/lib/api/client";
 import { creerOffre, modifierOffre } from "@/lib/api/offres";
 import type { Entreprise } from "@/lib/entreprises";
@@ -62,7 +62,7 @@ function valider(v: Valeurs): Erreurs {
   return e;
 }
 
-function versInput(v: Valeurs, auteurId: number | null): OffreInput {
+function versInput(v: Valeurs): OffreInput {
   return {
     titre: v.titre.trim(),
     type: v.type as TypeOffre,
@@ -70,28 +70,29 @@ function versInput(v: Valeurs, auteurId: number | null): OffreInput {
     dateLimite: v.sansDateLimite ? null : v.dateLimite,
     description: v.description.trim() || null,
     entrepriseId: Number(v.entrepriseId),
-    auteurId,
   };
 }
 
 type Props = {
+  // École : choix libre de l'entreprise, offre validée directement.
+  // Entreprise : sa fiche est imposée, l'offre part en validation à l'école.
+  espace?: "ecole" | "entreprise";
   // Création : entreprise présélectionnée (lien « + Offre » du tableau de bord).
   entrepriseIdInitial?: number;
   entreprises: Entreprise[];
-  // Utilisateur connecté : enregistré comme auteur à la création.
-  auteurId: number | null;
   // Absent : création. Présent : modification de cette offre.
   offre?: Offre;
 };
 
 export default function OffreForm({
   entreprises,
-  auteurId,
   offre,
   entrepriseIdInitial,
+  espace = "ecole",
 }: Props) {
   const router = useRouter();
   const modification = !!offre;
+  const retour = espace === "ecole" ? "/gestion/offre" : "/entreprise";
 
   const [valeurs, setValeurs] = useState<Valeurs>(() =>
     valeursInitiales(
@@ -128,11 +129,14 @@ export default function OffreForm({
 
     setEnvoi(true);
     try {
-      // En modification, on garde l'auteur d'origine.
-      const data = versInput(valeurs, offre ? offre.auteurId : auteurId);
+      const data = versInput(valeurs);
       const resultat = offre ? await modifierOffre(offre.id, data) : await creerOffre(data);
-      definirFlash(`« ${resultat.titre} » a été ${modification ? "modifiée" : "ajoutée"}.`);
-      router.push("/gestion/offre");
+      definirFlash(
+        espace === "entreprise"
+          ? `« ${resultat.titre} » a été envoyée à l'école : elle sera visible des étudiants après validation.`
+          : `« ${resultat.titre} » a été ${modification ? "modifiée" : "ajoutée"}.`,
+      );
+      router.push(retour);
     } catch (err) {
       setErreurApi(messageErreur(err));
       setEnvoi(false);
@@ -164,6 +168,13 @@ export default function OffreForm({
           Erreur : {erreurApi}
         </p>
       )}
+      {espace === "entreprise" && (
+        <p className="mb-6 flex items-center gap-2 rounded-md bg-plum-soft px-3 py-2 text-small font-medium text-plum">
+          <Info size={16} aria-hidden />
+          L&apos;offre sera visible des étudiants une fois validée par l&apos;école
+          {modification ? " : toute modification repasse en validation." : "."}
+        </p>
+      )}
 
       <div className="grid gap-5 md:grid-cols-2">
         <div className="md:col-span-2">
@@ -190,10 +201,10 @@ export default function OffreForm({
             onChange={(e) => changer("entrepriseId", e.target.value)}
             className={classeChamp("entrepriseId")}
           >
-            <option value="">Choisir une entreprise</option>
+            {espace === "ecole" && <option value="">Choisir une entreprise</option>}
             {entreprises.map((e) => (
               <option key={e.id} value={e.id}>
-                {e.nom} ({e.ville})
+                {e.ville ? `${e.nom} (${e.ville})` : e.nom}
               </option>
             ))}
           </select>
@@ -301,11 +312,15 @@ export default function OffreForm({
           {envoi
             ? "Enregistrement…"
             : modification
-              ? "Enregistrer les modifications"
-              : "Ajouter l'offre"}
+              ? espace === "entreprise"
+                ? "Envoyer les modifications"
+                : "Enregistrer les modifications"
+              : espace === "entreprise"
+                ? "Envoyer l'offre à l'école"
+                : "Ajouter l'offre"}
         </button>
         <Link
-          href="/gestion/offre"
+          href={retour}
           className="inline-flex min-h-11 items-center rounded-md px-5 font-semibold text-plum hover:bg-surface-subtle"
         >
           Annuler

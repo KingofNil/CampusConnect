@@ -1,5 +1,9 @@
-// Modèle « Offre » (table OFFRE) et données en dur.
-// Les données seront remplacées par l'API (voir lib/api/offres.ts).
+// Modèle « Offre » (table offre) tel que le reçoit le navigateur.
+// Données : base SQLite via app/api/offres ; données de démo dans prisma/seed.ts.
+
+import type { StatutValidation } from "@/lib/entreprises";
+
+export type { StatutValidation };
 
 export type TypeOffre = "Stage" | "Alternance";
 export type StatutOffre = "ouverte" | "clôturée";
@@ -15,80 +19,26 @@ export type Offre = {
   dateLimite: string | null;
   entrepriseId: number; // FK → ENTREPRISE.id, obligatoire
   auteurId: number | null; // FK → UTILISATEUR.id, facultatif
+  // Validation par l'école des offres proposées par une entreprise.
+  validation: StatutValidation;
+  motifRefus: string | null;
+  createdAt: string;
 };
 
-// Ce qu'on envoie à l'API pour créer ou modifier une offre (sans l'id).
-export type OffreInput = Omit<Offre, "id">;
+export const libellesValidation: Record<StatutValidation, string> = {
+  en_attente: "En attente de validation",
+  validee: "Validée",
+  refusee: "Refusée",
+};
+
+// Ce qu'on envoie à l'API pour créer ou modifier une offre.
+// Ni l'id, ni l'auteur : le serveur déduit l'auteur de la session.
+export type OffreInput = Omit<
+  Offre,
+  "id" | "auteurId" | "validation" | "motifRefus" | "createdAt"
+>;
 
 export const typesOffre: TypeOffre[] = ["Stage", "Alternance"];
-
-export const offresGestionDemo: Offre[] = [
-  {
-    id: 1,
-    titre: "Développeur·se web full-stack",
-    type: "Stage",
-    statut: "ouverte",
-    dateLimite: "2027-01-15",
-    description:
-      "Participation au développement d'une application interne en Next.js et Node.js, au sein d'une équipe de 5 personnes.",
-    entrepriseId: 1,
-    auteurId: 1,
-  },
-  {
-    id: 2,
-    titre: "Développeur·se frontend React",
-    type: "Alternance",
-    statut: "ouverte",
-    dateLimite: null,
-    description:
-      "Intégration des maquettes et création de composants React pour les sites de nos clients.",
-    entrepriseId: 2,
-    auteurId: 1,
-  },
-  {
-    id: 3,
-    titre: "Data analyst junior",
-    type: "Stage",
-    statut: "ouverte",
-    dateLimite: "2026-11-26",
-    description:
-      "Analyse des données de consommation énergétique et création de tableaux de bord.",
-    entrepriseId: 3,
-    auteurId: 1,
-  },
-  {
-    id: 4,
-    titre: "Administrateur·rice systèmes et réseaux",
-    type: "Alternance",
-    statut: "ouverte",
-    // Date passée : l'offre est clôturée automatiquement.
-    dateLimite: "2026-10-31",
-    description:
-      "Maintenance du parc informatique, supervision du réseau et support aux utilisateurs.",
-    entrepriseId: 4,
-    auteurId: 1,
-  },
-  {
-    id: 5,
-    titre: "Designer UX/UI",
-    type: "Stage",
-    statut: "clôturée",
-    dateLimite: null,
-    description: "Conception d'interfaces et tests utilisateurs pour une application mobile.",
-    entrepriseId: 5,
-    auteurId: 1,
-  },
-  {
-    id: 6,
-    titre: "Développeur·se back-end PHP",
-    type: "Stage",
-    statut: "ouverte",
-    dateLimite: "2027-03-01",
-    description: "Évolution d'une API Symfony et écriture de tests automatisés.",
-    entrepriseId: 1,
-    auteurId: 1,
-  },
-];
 
 // ---------- Dates et statut ----------
 

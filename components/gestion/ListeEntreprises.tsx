@@ -16,6 +16,7 @@ import {
   Trash2,
 } from "lucide-react";
 import DialogueConfirmation from "@/components/gestion/DialogueConfirmation";
+import LogoEntreprise from "@/components/LogoEntreprise";
 import { messageErreur } from "@/lib/api/client";
 import { listerEntreprises, supprimerEntreprise } from "@/lib/api/entreprises";
 import { listerOffres } from "@/lib/api/offres";
@@ -153,12 +154,7 @@ export default function ListeEntreprises() {
                 >
                   <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
                     <div className="flex min-w-0 items-start gap-3">
-                      <div
-                        aria-hidden
-                        className="flex size-11 shrink-0 items-center justify-center rounded-md bg-plum-soft font-display text-title text-plum"
-                      >
-                        {e.nom.charAt(0)}
-                      </div>
+                      <LogoEntreprise entreprise={e} />
                       <div className="min-w-0">
                         <h3 className="text-title font-semibold text-ink">{e.nom}</h3>
                         <p className="mt-0.5 text-caption font-medium text-ink-muted">

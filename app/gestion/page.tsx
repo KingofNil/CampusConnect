@@ -54,7 +54,7 @@ export default function PageGestion() {
 
 async function Salutation() {
   const utilisateur = await utilisateurConnecte();
-  const prenom = utilisateur?.nom.split(" ")[0];
+  const prenom = utilisateur?.prenom ?? utilisateur?.nom;
   return prenom ? `Bonjour, ${prenom}` : "Bonjour";
 }
 
@@ -76,7 +76,7 @@ async function CarteComptes() {
       <span className="min-w-0 flex-1">
         <span className="block text-title font-semibold text-ink">Comptes</span>
         <span className="block text-small text-ink-muted">
-          Crée, modifie ou supprime les comptes gestionnaire et admin.
+          Étudiants, entreprises, école et admins : crée, modifie ou supprime les comptes.
         </span>
       </span>
       <span className="hidden items-center gap-2 font-semibold text-plum sm:inline-flex">

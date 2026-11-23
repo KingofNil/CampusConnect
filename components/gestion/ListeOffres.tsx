@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import DialogueConfirmation from "@/components/gestion/DialogueConfirmation";
 import BadgeContrat from "@/components/BadgeContrat";
+import BadgeValidation from "@/components/BadgeValidation";
+import LogoEntreprise from "@/components/LogoEntreprise";
 import { messageErreur } from "@/lib/api/client";
 import { listerEntreprises } from "@/lib/api/entreprises";
 import { changerStatutOffre, listerOffres, supprimerOffre } from "@/lib/api/offres";
@@ -33,7 +35,13 @@ import { normaliser } from "@/lib/texte";
 
 type FiltreStatut = "toutes" | StatutOffre;
 
-export default function ListeOffres() {
+type Props = {
+  // École : toutes les offres ; entreprise : seulement les siennes (l'API filtre).
+  espace?: "ecole" | "entreprise";
+};
+
+export default function ListeOffres({ espace = "ecole" }: Props) {
+  const base = espace === "ecole" ? "/gestion/offre" : "/entreprise/offre";
   const [offres, setOffres] = useState<Offre[] | null>(null);
   const [entreprises, setEntreprises] = useState<Map<number, Entreprise>>(new Map());
   const [erreur, setErreur] = useState<string | null>(null);
@@ -137,11 +145,11 @@ export default function ListeOffres() {
           />
         </form>
         <Link
-          href="/gestion/offre/new"
+          href={`${base}/new`}
           className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-plum px-5 font-semibold text-surface hover:bg-plum-strong"
         >
           <Plus size={18} aria-hidden />
-          Ajouter une offre
+          {espace === "ecole" ? "Ajouter une offre" : "Proposer une offre"}
         </Link>
       </div>
 
@@ -219,6 +227,7 @@ export default function ListeOffres() {
                   enCours={enCours.includes(o.id)}
                   onBasculer={() => basculerStatut(o)}
                   onSupprimer={() => setASupprimer(o)}
+                  base={base}
                 />
               ))}
             </ul>
@@ -255,12 +264,14 @@ function LigneOffre({
   enCours,
   onBasculer,
   onSupprimer,
+  base,
 }: {
   offre: Offre;
   entreprise?: Entreprise;
   enCours: boolean;
   onBasculer: () => void;
   onSupprimer: () => void;
+  base: string;
 }) {
   const statut = statutEffectif(offre);
   const ouverte = statut === "ouverte";
@@ -272,12 +283,7 @@ function LigneOffre({
     <li className="rounded-lg border border-line bg-surface p-5 transition hover:border-line-strong hover:shadow-hover">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="flex min-w-0 items-start gap-3">
-          <div
-            aria-hidden
-            className="flex size-11 shrink-0 items-center justify-center rounded-md bg-plum-soft font-display text-title text-plum"
-          >
-            {(entreprise?.nom ?? "?").charAt(0)}
-          </div>
+          <LogoEntreprise entreprise={entreprise} />
           <div className="min-w-0">
             <h3 className="text-title font-semibold text-ink">{offre.titre}</h3>
             <p className="mt-0.5 text-caption font-medium text-ink-muted">
@@ -289,6 +295,11 @@ function LigneOffre({
               <p className="mt-2 line-clamp-2 text-small text-ink-muted">{offre.description}</p>
             )}
             <ul className="mt-3 flex flex-wrap gap-2 text-caption font-medium">
+              {offre.validation !== "validee" && (
+                <li>
+                  <BadgeValidation statut={offre.validation} />
+                </li>
+              )}
               <li>
                 <BadgeContrat contrat={offre.type} />
               </li>
@@ -310,6 +321,11 @@ function LigneOffre({
                 </li>
               )}
             </ul>
+            {offre.validation === "refusee" && offre.motifRefus && (
+              <p className="mt-2 rounded-md bg-danger-soft px-3 py-2 text-small text-danger">
+                Motif du refus : {offre.motifRefus}
+              </p>
+            )}
           </div>
         </div>
 
@@ -343,7 +359,7 @@ function LigneOffre({
           </button>
 
           <Link
-            href={`/gestion/offre/${offre.id}`}
+            href={`${base}/${offre.id}`}
             aria-label={`Modifier « ${offre.titre} »`}
             className="inline-flex min-h-11 items-center gap-2 rounded-md border border-line-strong px-4 text-small font-semibold text-plum hover:bg-surface-subtle"
           >

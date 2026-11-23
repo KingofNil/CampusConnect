@@ -4,8 +4,15 @@ set -euo pipefail
 
 cd /home/half/campusconnect
 
-echo "==> Installation des dépendances"
+echo "==> Installation des dépendances (génère aussi le client Prisma)"
 npm ci --no-audit --no-fund
+
+# Base SQLite : prisma/campusconnect.db (préservée par le rsync, voir deploy.yml).
+echo "==> Base de données : migrations"
+npx prisma migrate deploy
+
+echo "==> Base de données : données de démo (seulement si les tables sont vides)"
+npx prisma db seed
 
 echo "==> Build"
 npm run build

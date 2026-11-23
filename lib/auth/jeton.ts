@@ -1,7 +1,7 @@
 // Jeton de session (JWT signé HS256). Sans dépendance à next/headers :
 // utilisable dans proxy.ts comme dans le reste du serveur.
 import { jwtVerify, SignJWT } from "jose";
-import type { Role } from "@/lib/auth/utilisateurs";
+import { estRole, type Role } from "@/lib/roles";
 
 export const COOKIE_SESSION = "cc_session";
 export const DUREE_SESSION_S = 8 * 60 * 60; // 8 h
@@ -35,7 +35,7 @@ export async function lireJeton(jeton: string | undefined): Promise<ContenuSessi
     const { payload } = await jwtVerify(jeton, cle(), { algorithms: ["HS256"] });
     const id = Number(payload.sub);
     const role = payload.role;
-    if (!Number.isInteger(id) || (role !== "admin" && role !== "gestionnaire")) return null;
+    if (!Number.isInteger(id) || !estRole(role)) return null;
     return { utilisateurId: id, role };
   } catch {
     return null;

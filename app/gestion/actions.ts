@@ -2,38 +2,38 @@
 
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
-import { exigerAdmin, fermerSession, utilisateurConnecte } from "@/lib/auth/session";
+import { exigerAdmin } from "@/lib/auth/session";
 import {
   creerUtilisateur,
   modifierUtilisateur,
+  nomComplet,
   ErreurCompte,
   roles,
   supprimerUtilisateur,
   type Role,
 } from "@/lib/auth/utilisateurs";
 
-export async function seDeconnecter() {
-  await fermerSession();
-  redirect("/connexion");
-}
-
-// Id de l'utilisateur connecté, enregistré comme auteur d'une offre.
-// (La future API devra le déduire elle-même de la session.)
-export async function idUtilisateurConnecte(): Promise<number | null> {
-  return (await utilisateurConnecte())?.id ?? null;
-}
 
 // ---------- Comptes (admin uniquement) ----------
 
 export type EtatCompte = {
   ok?: string;
   erreur?: string;
-  champs?: Partial<Record<"nom" | "email" | "motDePasse" | "role", string>>;
+  champs?: Partial<
+    Record<"prenom" | "nom" | "email" | "motDePasse" | "role" | "entrepriseId", string>
+  >;
   // Valeurs saisies, pour re-remplir le formulaire après une erreur (jamais le mot de passe).
-  valeurs?: { nom: string; email: string; role: string };
+  valeurs?: { prenom: string; nom: string; email: string; role: string; entrepriseId: string };
 };
 
-type ChampsCompte = { nom: string; email: string; motDePasse: string; role: Role };
+type ChampsCompte = {
+  prenom: string;
+  nom: string;
+  email: string;
+  motDePasse: string;
+  role: Role;
+  entrepriseId: number | null;
+};
 
 // Lit et valide le formulaire de compte. En modification, le mot de passe est facultatif.
 function lireCompte(
@@ -41,19 +41,24 @@ function lireCompte(
   motDePasseObligatoire: boolean,
 ): { data: ChampsCompte; champs: NonNullable<EtatCompte["champs"]> } {
   const data: ChampsCompte = {
+    prenom: String(formData.get("prenom") ?? "").trim(),
     nom: String(formData.get("nom") ?? "").trim(),
     email: String(formData.get("email") ?? "").trim(),
     motDePasse: String(formData.get("motDePasse") ?? ""),
     role: String(formData.get("role") ?? "") as Role,
+    entrepriseId: Number(formData.get("entrepriseId")) || null,
   };
   const champs: NonNullable<EtatCompte["champs"]> = {};
+  if (!data.prenom) champs.prenom = "Le prénom est obligatoire.";
   if (!data.nom) champs.nom = "Le nom est obligatoire.";
   if (!data.email) champs.email = "Le mail est obligatoire.";
   else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email))
-    champs.email = "Saisis un mail valide, par exemple prenom.nom@ecole.fr.";
+    champs.email = "Saisis un mail valide, par exemple prenom.nom@exemple.fr.";
   if ((motDePasseObligatoire || data.motDePasse) && data.motDePasse.length < 8)
     champs.motDePasse = "Le mot de passe doit faire au moins 8 caractères.";
   if (!roles.includes(data.role)) champs.role = "Choisis un rôle.";
+  else if (data.role === "entreprise" && !data.entrepriseId)
+    champs.entrepriseId = "Choisis l'entreprise que ce compte représente.";
   return { data, champs };
 }
 
@@ -65,7 +70,13 @@ function erreurMetier(err: unknown, data?: ChampsCompte): EtatCompte {
     : { erreur: err.message, valeurs };
 }
 
-const saisies = ({ nom, email, role }: ChampsCompte) => ({ nom, email, role });
+const saisies = ({ prenom, nom, email, role, entrepriseId }: ChampsCompte) => ({
+  prenom,
+  nom,
+  email,
+  role,
+  entrepriseId: entrepriseId ? String(entrepriseId) : "",
+});
 
 export async function creerCompte(
   _etat: EtatCompte | undefined,
@@ -79,7 +90,7 @@ export async function creerCompte(
   try {
     const compte = await creerUtilisateur(data);
     refresh();
-    return { ok: `Le compte de ${compte.nom} a été créé.` };
+    return { ok: `Le compte de ${nomComplet(compte)} a été créé.` };
   } catch (err) {
     return erreurMetier(err, data);
   }
@@ -98,14 +109,16 @@ export async function modifierCompte(
 
   let nom: string;
   try {
-    nom = (
+    nom = nomComplet(
       await modifierUtilisateur(id, {
+        prenom: data.prenom,
         nom: data.nom,
         email: data.email,
         role: data.role,
+        entrepriseId: data.entrepriseId,
         motDePasse: data.motDePasse || undefined,
-      })
-    ).nom;
+      }),
+    );
   } catch (err) {
     return erreurMetier(err, data);
   }

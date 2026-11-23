@@ -3,41 +3,38 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CircleAlert } from "lucide-react";
-import { idUtilisateurConnecte } from "@/app/gestion/actions";
 import OffreForm from "@/components/gestion/OffreForm";
 import { ApiError, messageErreur } from "@/lib/api/client";
-import { listerEntreprises } from "@/lib/api/entreprises";
+import { listerEntreprises, recupererEntreprise } from "@/lib/api/entreprises";
 import { recupererOffre } from "@/lib/api/offres";
 import type { Entreprise } from "@/lib/entreprises";
 import type { Offre } from "@/lib/offres";
 
 // Charge la liste des entreprises (et l'offre à modifier si un id est donné),
-// puis affiche le formulaire.
+// puis affiche le formulaire. Espace entreprise : seule sa fiche est proposée.
 export default function ChargerOffreForm({
   id,
   entrepriseIdInitial,
+  entrepriseImposee,
 }: {
   id?: number;
   entrepriseIdInitial?: number;
+  entrepriseImposee?: number; // compte entreprise : id de sa fiche
 }) {
-  const [donnees, setDonnees] = useState<{
-    entreprises: Entreprise[];
-    offre?: Offre;
-    auteurId: number | null;
-  } | null>(null);
+  const espace = entrepriseImposee ? "entreprise" : "ecole";
+  const retour = espace === "ecole" ? "/gestion/offre" : "/entreprise";
+  const [donnees, setDonnees] = useState<{ entreprises: Entreprise[]; offre?: Offre } | null>(
+    null,
+  );
   const [erreur, setErreur] = useState<string | null>(null);
 
   useEffect(() => {
     let actif = true;
-    Promise.all([
-      listerEntreprises(),
-      id !== undefined ? recupererOffre(id) : undefined,
-      idUtilisateurConnecte(), // auteur de l'offre si on la crée
-    ])
-      .then(
-        ([entreprises, offre, auteurId]) =>
-          actif && setDonnees({ entreprises, offre, auteurId }),
-      )
+    const entreprises = entrepriseImposee
+      ? recupererEntreprise(entrepriseImposee).then((e) => [e])
+      : listerEntreprises();
+    Promise.all([entreprises, id !== undefined ? recupererOffre(id) : undefined])
+      .then(([entreprises, offre]) => actif && setDonnees({ entreprises, offre }))
       .catch((err) => {
         if (!actif) return;
         setErreur(
@@ -49,7 +46,7 @@ export default function ChargerOffreForm({
     return () => {
       actif = false;
     };
-  }, [id]);
+  }, [id, entrepriseImposee]);
 
   if (erreur)
     return (
@@ -62,7 +59,7 @@ export default function ChargerOffreForm({
           Erreur : {erreur}
         </p>
         <Link
-          href="/gestion/offre"
+          href={retour}
           className="mt-4 inline-flex min-h-11 items-center rounded-md bg-plum px-5 font-semibold text-surface hover:bg-plum-strong"
         >
           Revenir à la liste
@@ -98,8 +95,8 @@ export default function ChargerOffreForm({
     <OffreForm
       entreprises={donnees.entreprises}
       offre={donnees.offre}
-      auteurId={donnees.auteurId}
-      entrepriseIdInitial={entrepriseIdInitial}
+      entrepriseIdInitial={entrepriseImposee ?? entrepriseIdInitial}
+      espace={espace}
     />
   );
 }

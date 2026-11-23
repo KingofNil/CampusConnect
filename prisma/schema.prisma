@@ -1,0 +1,138 @@
+// Schéma de la base CampusConnect (SQLite), d'après le script MCD fourni.
+// En base : les noms de tables et de colonnes du script (id_entreprise, mail_entreprise…).
+// Dans le code : des noms camelCase, reliés aux colonnes par @map / @@map.
+//
+// Corrections par rapport au script d'origine :
+//  - types manquants (« NOT FOUND ») des clés étrangères → Int ;
+//  - mdp : hash bcrypt (60 caractères), jamais le mot de passe en clair ;
+//  - utilisateurs : ajout de email (unique, identifiant de connexion) et created_at ;
+//  - nom, titre, type, statut obligatoires ; « prénom » écrit sans accent (prenom).
+//
+// Version 2 (comptes étudiant / entreprise / école / admin) :
+//  - utilisateurs.role_utilisateurs : etudiant | entreprise | ecole | admin ;
+//  - utilisateurs.id_entreprise : fiche rattachée à un compte entreprise ;
+//  - offre.statut_validation : les offres proposées par une entreprise attendent
+//    la validation d'un compte école ; offre.id_auteur : compte qui l'a créée ;
+//  - entreprise.logo : image stockée en base (survit aux déploiements) ;
+//  - modification_entreprise : modifications de fiche proposées par une entreprise,
+//    appliquées seulement après validation par l'école ;
+//  - favori : remplace « consulte » — offres mises en favori par un étudiant.
+// SQLite ignore les longueurs VARCHAR(n) : les longueurs sont contrôlées par l'application.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Entreprise {
+  id       Int       @id @default(autoincrement()) @map("id_entreprise")
+  nom      String
+  secteur  String?
+  ville    String?
+  siteWeb  String?   @map("site_web")
+  email    String?   @map("mail_entreprise")
+  tel      String?   @map("numero")
+  logo     Bytes? // image PNG / JPEG / WebP, 500 Ko max
+  logoType String?   @map("logo_type") // type MIME du logo
+  logoMaj  DateTime? @map("logo_maj") // sert à invalider le cache navigateur
+
+  offres        Offre[]
+  comptes       Utilisateur[]
+  modifications ModificationEntreprise[]
+
+  @@map("entreprise")
+}
+
+model Offre {
+  id          Int       @id @default(autoincrement()) @map("id_offre")
+  titre       String
+  type        String // "Stage" | "Alternance"
+  statut      String    @default("ouverte") // "ouverte" | "clôturée"
+  description String?
+  dateLimite  DateTime? @map("date_limite_offre") // null = pas de date limite
+
+  // "en_attente" | "validee" | "refusee". Seules les offres validées sont visibles
+  // des étudiants. Une offre créée ou modifiée par une entreprise repasse en attente.
+  validation String   @default("validee") @map("statut_validation")
+  motifRefus String?  @map("motif_refus")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  // Restrict : impossible de supprimer une entreprise qui a encore des offres.
+  // L'application supprime d'abord les offres, vérifie, puis l'entreprise.
+  entrepriseId Int        @map("id_entreprise")
+  entreprise   Entreprise @relation(fields: [entrepriseId], references: [id], onDelete: Restrict)
+
+  auteurId Int?         @map("id_auteur")
+  auteur   Utilisateur? @relation(fields: [auteurId], references: [id], onDelete: SetNull)
+
+  favoris Favori[]
+
+  @@index([entrepriseId])
+  @@index([statut])
+  @@index([validation])
+  @@map("offre")
+}
+
+model Utilisateur {
+  id        Int      @id @default(autoincrement()) @map("id_utilisateurs")
+  prenom    String?
+  nom       String   @map("nom_utilisateurs")
+  email     String   @unique
+  role      String   @map("role_utilisateurs") // "etudiant" | "entreprise" | "ecole" | "admin"
+  mdp       String // hash bcrypt
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Compte entreprise : fiche qu'il représente (null pour les autres rôles).
+  entrepriseId Int?        @map("id_entreprise")
+  entreprise   Entreprise? @relation(fields: [entrepriseId], references: [id], onDelete: SetNull)
+
+  offres        Offre[]
+  favoris       Favori[]
+  modifications ModificationEntreprise[]
+
+  @@index([entrepriseId])
+  @@map("utilisateurs")
+}
+
+// Offres mises en favori par un étudiant.
+model Favori {
+  utilisateurId Int         @map("id_utilisateurs")
+  utilisateur   Utilisateur @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+  offreId       Int         @map("id_offre")
+  offre         Offre       @relation(fields: [offreId], references: [id], onDelete: Cascade)
+  createdAt     DateTime    @default(now()) @map("created_at")
+
+  @@id([utilisateurId, offreId])
+  @@map("favori")
+}
+
+// Modification de fiche proposée par un compte entreprise, en attente de validation.
+// Contient la fiche complète proposée ; « logo » n'est rempli que si un nouveau logo est envoyé.
+model ModificationEntreprise {
+  id           Int        @id @default(autoincrement()) @map("id_modification")
+  entrepriseId Int        @map("id_entreprise")
+  entreprise   Entreprise @relation(fields: [entrepriseId], references: [id], onDelete: Cascade)
+  auteurId     Int?       @map("id_auteur")
+  auteur       Utilisateur? @relation(fields: [auteurId], references: [id], onDelete: SetNull)
+
+  nom      String
+  secteur  String?
+  ville    String?
+  siteWeb  String? @map("site_web")
+  email    String? @map("mail_entreprise")
+  tel      String? @map("numero")
+  logo     Bytes?
+  logoType String? @map("logo_type")
+
+  statut     String    @default("en_attente") // "en_attente" | "validee" | "refusee"
+  motifRefus String?   @map("motif_refus")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  traiteeLe  DateTime? @map("traitee_le")
+
+  @@index([statut])
+  @@map("modification_entreprise")
+}

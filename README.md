@@ -9,8 +9,8 @@ Projet transversal EPSI Lille — B1 « Conception et développement d'une solut
 ## Stack
 
 - [Next.js](https://nextjs.org/) 16 — frontend + routes API
-- [Prisma](https://www.prisma.io/) — ORM *(à venir)*
-- [SQLite](https://www.sqlite.org/) — base de données *(à venir)*
+- [Prisma](https://www.prisma.io/) 7 — ORM (adaptateur `better-sqlite3`)
+- [SQLite](https://www.sqlite.org/) — base de données (fichier `prisma/campusconnect.db`)
 - [Tailwind CSS](https://tailwindcss.com/) v4 — styles
 
 ## Lancer le projet en local
@@ -18,22 +18,69 @@ Projet transversal EPSI Lille — B1 « Conception et développement d'une solut
 Prérequis : Node.js 22 ou plus récent, et npm.
 
 ```bash
-npm install
+npm install                 # installe et génère le client Prisma
+npx prisma migrate deploy   # crée la base prisma/campusconnect.db
+npm run db:seed             # comptes, entreprises et offres de démo
 npm run dev
 ```
 
 Puis ouvrir http://localhost:3000.
 
-## Espace école : connexion
+## Base de données
 
-`/gestion` est réservé aux comptes connectés (identifiant = mail). Comptes de démo :
+Schéma : [`prisma/schema.prisma`](prisma/schema.prisma), d'après le MCD du projet. Les tables et colonnes gardent les noms du MCD (`entreprise.id_entreprise`, `mail_entreprise`, `numero`, `offre.date_limite_offre`, `utilisateurs.nom_utilisateurs`…) ; le code les manipule en camelCase via `@map`.
+
+| Table | Colonnes |
+|---|---|
+| `entreprise` | `id_entreprise`, `nom` (obligatoire), `secteur`, `ville`, `site_web`, `mail_entreprise`, `numero`, `logo` (image en base), `logo_type`, `logo_maj` |
+| `offre` | `id_offre`, `titre`, `type`, `statut` (obligatoires), `description`, `date_limite_offre` (NULL = sans limite), `statut_validation` (en_attente / validee / refusee), `motif_refus`, `created_at`, `id_entreprise` → entreprise, `id_auteur` → utilisateurs |
+| `utilisateurs` | `id_utilisateurs`, `prenom`, `nom_utilisateurs`, `email` (unique, identifiant), `role_utilisateurs` (etudiant / entreprise / ecole / admin), `mdp` (hash bcrypt), `created_at`, `id_entreprise` → entreprise (comptes entreprise) |
+| `favori` | `id_utilisateurs` → utilisateurs, `id_offre` → offre (clé composée), `created_at` — offres mises en favori par un étudiant |
+| `modification_entreprise` | `id_modification`, `id_entreprise`, `id_auteur`, la fiche proposée (`nom`… `numero`, `logo`), `statut` (en_attente / validee / refusee), `motif_refus`, `created_at`, `traitee_le` |
+
+Règles appliquées par le serveur :
+
+- une offre dont la date limite est passée est clôturée automatiquement ;
+- supprimer une entreprise supprime ses offres, vérifie qu'il n'en reste aucune, puis supprime l'entreprise (transaction ; la clé étrangère est en `RESTRICT`) ;
+- supprimer un compte conserve ses offres (`id_auteur` passe à NULL) ;
+- une offre créée ou modifiée par une entreprise est « en attente » : les étudiants ne voient que les offres validées ;
+- une modification de fiche (et de logo) proposée par une entreprise n'est appliquée qu'à sa validation ;
+- logo : PNG, JPEG ou WebP, 500 Ko maximum (pas de SVG).
+
+| Commande | Rôle |
+|---|---|
+| `npm run db:migrate` | Crée une migration après une modification du schéma (dev) |
+| `npm run db:seed` | Ajoute les données de démo manquantes (sans rien dupliquer) |
+| `npm run db:reset` | Efface la base et la recrée (dev) |
+| `npx prisma studio` | Explore la base dans le navigateur |
+
+L'API est dans `app/api/` (`entreprises`, `offres`, `favoris`, `modifications`). Toutes les routes exigent une session ; ce qu'elles renvoient et autorisent dépend du rôle, vérifié côté serveur. Le chemin de la base peut être changé avec `DATABASE_URL` (par défaut `file:./prisma/campusconnect.db`).
+
+En production, le déploiement applique les migrations (`prisma migrate deploy`) et le seed à chaque mise en ligne ; le fichier `.db` est conservé d'un déploiement à l'autre.
+
+## Comptes et espaces
+
+Tous les comptes sont créés par l'admin (`/gestion/comptes`). L'identifiant est le mail.
+
+| Rôle | Espace | Ce qu'il peut faire |
+|---|---|---|
+| Étudiant | `/offres` | Chercher dans les offres validées, filtrer, mettre des offres en favori |
+| Entreprise | `/entreprise` | Proposer des offres pour sa fiche et des modifications de sa fiche (logo compris) : tout est validé par l'école |
+| École | `/gestion` | Gérer entreprises et offres, valider ou refuser les propositions (`/gestion/validations`) |
+| Admin | `/gestion` | Comme l'école, et gérer les comptes |
+
+Sur l'accueil, « Étudiant » mène à `/connexion/etudiant` ; « Entreprise » et « École » mènent à `/connexion`. Après connexion, chaque compte arrive dans l'espace de son rôle ; `proxy.ts` et le serveur empêchent d'entrer dans un autre espace.
+
+Comptes de démo (créés par le seed) :
 
 | Mail | Mot de passe | Rôle |
 |---|---|---|
-| `admin@campusconnect.fr` | `Admin2026!` | admin (gère aussi les comptes) |
-| `gestionnaire@campusconnect.fr` | `Gestion2026!` | gestionnaire |
+| `admin@campusconnect.fr` | `Admin2026!` | admin |
+| `gestionnaire@campusconnect.fr` | `Gestion2026!` | école |
+| `entreprise@campusconnect.fr` | `Entreprise2026!` | entreprise (TechNord) |
+| `etudiant@campusconnect.fr` | `Etudiant2026!` | étudiant |
 
-Les comptes sont gardés en mémoire côté serveur (`lib/auth/utilisateurs.ts`) en attendant la base : ceux créés depuis `/gestion/comptes` disparaissent au redémarrage. Les mots de passe sont hashés avec bcrypt.
+Les mots de passe sont stockés hashés avec bcrypt. Change ceux des comptes de démo depuis `/gestion/comptes` si le site est utilisé pour de vrai.
 
 La session est un cookie httpOnly signé (JWT). **En production, la variable `SESSION_SECRET` est obligatoire** (32 caractères minimum), par exemple dans `.env.production` sur le serveur :
 
@@ -57,14 +104,20 @@ app/                  Pages et layout (App Router)
   globals.css         Couleurs et polices (tokens Tailwind)
   layout.tsx          Layout racine
   page.tsx            Page d'accueil (choix de l'espace)
-  offres/             Espace étudiant : offres ouvertes, lecture seule
-  gestion/            Espace école (connexion requise) : entreprises, offres, comptes
-  connexion/          Page de connexion
-proxy.ts              Redirige vers /connexion sans session valide
+  offres/             Espace étudiant : recherche et favoris
+  entreprise/         Espace entreprise : fiche et offres (soumises à validation)
+  gestion/            Espace école : entreprises, offres, validations, comptes (admin)
+  connexion/          Connexion entreprise / école, et connexion/etudiant
+  api/                API REST : entreprises, offres, favoris, modifications (Prisma)
+proxy.ts              Aiguille chaque compte vers l'espace de son rôle
+prisma/               Schéma, migrations et données de démo (seed.ts)
+lib/db.ts             Client Prisma
+lib/serveur/          Accès aux données et règles métier (côté serveur)
 lib/auth/             Comptes, session (JWT) et contrôle d'accès
+lib/roles.ts          Rôles et espace de chaque rôle
+lib/api/              Appels à l'API depuis le navigateur
+lib/                  Modèles, validation et helpers
 components/           Composants React
-lib/                  Modèles, données en dur et helpers
-lib/api/              Requêtes API (données en dur tant que NEXT_PUBLIC_API_URL n'est pas défini)
 public/logo/          Logo
 docs/charte-graphique/ Charte graphique (Markdown, PDF, tokens)
 .github/workflows/    Déploiement automatique

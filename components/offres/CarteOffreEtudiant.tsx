@@ -1,35 +1,50 @@
-import { CalendarDays, ExternalLink, Mail, MapPin, Phone } from "lucide-react";
+import { Bookmark, CalendarDays, ExternalLink, Mail, MapPin, Phone } from "lucide-react";
 import BadgeContrat from "@/components/BadgeContrat";
+import LogoEntreprise from "@/components/LogoEntreprise";
 import type { Entreprise } from "@/lib/entreprises";
-import { formaterDate, joursRestants, type Offre } from "@/lib/offres";
+import { formaterDate, joursRestants, statutEffectif, type Offre } from "@/lib/offres";
 
-// Carte d'offre en lecture seule pour la page étudiant : pas de bouton de modification.
+// Carte d'offre pour la page étudiant : pas de modification, seulement le marque-page (favori).
 export default function CarteOffreEtudiant({
   offre,
   entreprise,
+  favori,
+  onFavori,
 }: {
   offre: Offre;
   entreprise?: Entreprise;
+  favori?: boolean; // undefined : pas de favoris pour ce compte
+  onFavori?: () => void;
 }) {
   const jours = joursRestants(offre);
+  const cloturee = statutEffectif(offre) === "clôturée";
 
   return (
     <article className="rounded-lg border border-line bg-surface p-5 transition hover:-translate-y-px hover:border-line-strong hover:shadow-hover">
-      <div className="flex items-start gap-3">
-        <div
-          aria-hidden
-          className="flex size-11 shrink-0 items-center justify-center rounded-md bg-plum-soft font-display text-title text-plum"
-        >
-          {(entreprise?.nom ?? "?").charAt(0)}
+      <div className="flex items-start justify-between gap-4">
+        <div className="flex min-w-0 items-start gap-3">
+          <LogoEntreprise entreprise={entreprise} />
+          <div className="min-w-0">
+            <h3 className="text-title font-semibold text-ink">{offre.titre}</h3>
+            <p className="mt-0.5 text-caption font-medium text-ink-muted">
+              {entreprise
+                ? [entreprise.nom, entreprise.secteur].filter(Boolean).join(" · ")
+                : "Entreprise inconnue"}
+            </p>
+          </div>
         </div>
-        <div className="min-w-0">
-          <h3 className="text-title font-semibold text-ink">{offre.titre}</h3>
-          <p className="mt-0.5 text-caption font-medium text-ink-muted">
-            {entreprise
-              ? [entreprise.nom, entreprise.secteur].filter(Boolean).join(" · ")
-              : "Entreprise inconnue"}
-          </p>
-        </div>
+        {onFavori && (
+          <button
+            type="button"
+            onClick={onFavori}
+            aria-pressed={favori}
+            aria-label={favori ? `Retirer « ${offre.titre} » de mes favoris` : `Ajouter « ${offre.titre} » à mes favoris`}
+            title={favori ? "Retirer de mes favoris" : "Ajouter à mes favoris"}
+            className="-m-2 flex size-11 shrink-0 items-center justify-center rounded-md text-ink-muted hover:bg-surface-subtle"
+          >
+            <Bookmark size={20} strokeWidth={2} className={favori ? "fill-coral text-coral" : ""} />
+          </button>
+        )}
       </div>
 
       <ul className="mt-4 flex flex-wrap gap-2 text-caption font-medium">
@@ -38,6 +53,9 @@ export default function CarteOffreEtudiant({
         </li>
         {entreprise?.ville && (
           <Etiquette icone={<MapPin size={14} />}>{entreprise.ville}</Etiquette>
+        )}
+        {cloturee && (
+          <li className="rounded-sm bg-surface-subtle px-2.5 py-1 text-ink-muted">Clôturée</li>
         )}
         <Etiquette icone={<CalendarDays size={14} />}>
           {offre.dateLimite === null

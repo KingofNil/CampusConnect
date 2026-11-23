@@ -1,10 +1,10 @@
 import Image from "next/image";
 import Link from "next/link";
-import { GraduationCap, School } from "lucide-react";
+import { Building2, GraduationCap, School } from "lucide-react";
 import CarteChoix from "@/components/CarteChoix";
 import logo from "@/public/logo/logo_campus_connect.png";
 
-// Page d'accueil : choix entre l'espace étudiant et l'espace gérant (école).
+// Page d'accueil : choix de l'espace. Entreprise et école partagent la même connexion.
 export default function Accueil() {
   return (
     <>
@@ -25,21 +25,28 @@ export default function Accueil() {
           <div className="absolute -right-32 -bottom-40 size-[32rem] rounded-full bg-plum-soft blur-3xl" />
         </div>
 
-        <div className="relative grid w-full max-w-4xl gap-8 md:grid-cols-2">
+        <div className="relative grid w-full max-w-6xl gap-6 md:grid-cols-3">
           <CarteChoix
-            href="/offres"
+            href="/connexion/etudiant"
             accent="coral"
             icone={<GraduationCap size={36} />}
             titre="Étudiant"
-            texte="Consulte les offres de stage et d'alternance ouvertes et contacte les entreprises."
-            action="Voir les offres"
+            texte="Cherche des offres de stage et d'alternance, et garde tes favoris."
+            action="Espace étudiant"
           />
           <CarteChoix
-            href="/gestion"
+            href="/connexion"
+            icone={<Building2 size={36} />}
+            titre="Entreprise"
+            texte="Publie tes offres et tiens ta fiche à jour. L'école valide chaque changement."
+            action="Espace entreprise"
+          />
+          <CarteChoix
+            href="/connexion"
             icone={<School size={36} />}
-            titre="Gérant"
-            texte="Gère les entreprises partenaires et leurs offres."
-            action="Accéder à la gestion"
+            titre="École"
+            texte="Gère les partenaires, les offres, les comptes et les validations."
+            action="Espace école"
           />
         </div>
       </main>

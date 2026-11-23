@@ -6,6 +6,7 @@ import { ArrowLeft } from "lucide-react";
 import FormulaireCompte from "@/components/auth/FormulaireCompte";
 import { exigerAdmin } from "@/lib/auth/session";
 import { trouverUtilisateur } from "@/lib/auth/utilisateurs";
+import { listerEntreprises } from "@/lib/serveur/entreprises";
 
 export const metadata: Metadata = {
   title: "Modifier un compte · CampusConnect",
@@ -37,7 +38,7 @@ async function Formulaire({ params }: Pick<PageProps<"/gestion/comptes/[id]">, "
   await exigerAdmin();
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id <= 0) notFound();
-  const compte = await trouverUtilisateur(id);
+  const [compte, entreprises] = await Promise.all([trouverUtilisateur(id), listerEntreprises()]);
   if (!compte) notFound();
 
   return (
@@ -52,7 +53,15 @@ async function Formulaire({ params }: Pick<PageProps<"/gestion/comptes/[id]">, "
         .
       </p>
       <FormulaireCompte
-        compte={{ id: compte.id, nom: compte.nom, email: compte.email, role: compte.role }}
+        entreprises={entreprises.map((e) => ({ id: e.id, nom: e.nom }))}
+        compte={{
+          id: compte.id,
+          prenom: compte.prenom ?? "",
+          nom: compte.nom,
+          email: compte.email,
+          role: compte.role,
+          entrepriseId: compte.entrepriseId ? String(compte.entrepriseId) : "",
+        }}
       />
     </>
   );

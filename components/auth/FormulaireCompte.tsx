@@ -1,19 +1,35 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { startTransition, useActionState, useState } from "react";
 import { CircleAlert, CircleCheck } from "lucide-react";
 import { creerCompte, modifierCompte } from "@/app/gestion/actions";
-import type { Role } from "@/lib/auth/utilisateurs";
+import { libellesRole, roles, type Role } from "@/lib/roles";
 
-type NomChamp = "nom" | "email" | "motDePasse" | "role";
+type NomChamp = "prenom" | "nom" | "email" | "motDePasse" | "role" | "entrepriseId";
 
 type Props = {
+  // Fiches proposées pour un compte entreprise.
+  entreprises: { id: number; nom: string }[];
   // Absent : création. Présent : modification de ce compte.
-  compte?: { id: number; nom: string; email: string; role: Role };
+  compte?: {
+    id: number;
+    prenom: string;
+    nom: string;
+    email: string;
+    role: Role;
+    entrepriseId: string;
+  };
 };
 
-export default function FormulaireCompte({ compte }: Props) {
+const aideRole: Record<Role, string> = {
+  etudiant: "Consulte les offres validées et gère ses favoris.",
+  entreprise: "Propose des offres et des modifications de sa fiche, validées par l'école.",
+  ecole: "Gère entreprises et offres, valide les propositions des entreprises.",
+  admin: "Comme l'école, et gère aussi les comptes.",
+};
+
+export default function FormulaireCompte({ entreprises, compte }: Props) {
   const [etat, action, enCours] = useActionState(
     compte ? modifierCompte.bind(null, compte.id) : creerCompte,
     undefined,
@@ -21,6 +37,8 @@ export default function FormulaireCompte({ compte }: Props) {
   const erreurs = etat?.champs ?? {};
   // Après une erreur : ce qui a été saisi ; sinon les valeurs du compte (ou vide).
   const valeurs = etat?.valeurs ?? compte;
+  // Le choix de l'entreprise n'apparaît que pour un compte entreprise.
+  const [role, setRole] = useState<string>(valeurs?.role ?? "etudiant");
 
   const attributs = (champ: NomChamp) => ({
     id: `compte-${champ}`,
@@ -32,9 +50,20 @@ export default function FormulaireCompte({ compte }: Props) {
     }`,
   });
 
-  // key : vide le formulaire après une création réussie.
   return (
-    <form action={action} noValidate className="space-y-4" key={etat?.ok}>
+    // Envoi manuel (et non <form action>) : React 19 réinitialise sinon le formulaire après
+    // chaque envoi, et le menu « Rôle » revenait à sa première option sans que l'écran le montre.
+    // key : le formulaire n'est vidé qu'après une création réussie.
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        const donnees = new FormData(e.currentTarget);
+        startTransition(() => action(donnees));
+      }}
+      noValidate
+      className="space-y-4"
+      key={etat?.ok}
+    >
       {etat?.ok && (
         <p
           role="status"
@@ -54,9 +83,14 @@ export default function FormulaireCompte({ compte }: Props) {
         </p>
       )}
 
-      <Champ champ="nom" label="Nom" erreur={erreurs.nom}>
-        <input {...attributs("nom")} defaultValue={valeurs?.nom} placeholder="Prénom Nom" />
-      </Champ>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Champ champ="prenom" label="Prénom" erreur={erreurs.prenom}>
+          <input {...attributs("prenom")} defaultValue={valeurs?.prenom} placeholder="Camille" />
+        </Champ>
+        <Champ champ="nom" label="Nom" erreur={erreurs.nom}>
+          <input {...attributs("nom")} defaultValue={valeurs?.nom} placeholder="Martin" />
+        </Champ>
+      </div>
 
       <Champ champ="email" label="Mail (identifiant)" erreur={erreurs.email}>
         <input
@@ -81,11 +115,30 @@ export default function FormulaireCompte({ compte }: Props) {
       </Champ>
 
       <Champ champ="role" label="Rôle" erreur={erreurs.role}>
-        <select {...attributs("role")} defaultValue={valeurs?.role ?? "gestionnaire"}>
-          <option value="gestionnaire">Gestionnaire</option>
-          <option value="admin">Admin</option>
+        <select {...attributs("role")} value={role} onChange={(e) => setRole(e.target.value)}>
+          {roles.map((r) => (
+            <option key={r} value={r}>
+              {libellesRole[r]}
+            </option>
+          ))}
         </select>
+        {role in aideRole && (
+          <p className="mt-1 text-caption text-ink-muted">{aideRole[role as Role]}</p>
+        )}
       </Champ>
+
+      {role === "entreprise" && (
+        <Champ champ="entrepriseId" label="Entreprise représentée" erreur={erreurs.entrepriseId}>
+          <select {...attributs("entrepriseId")} defaultValue={valeurs?.entrepriseId ?? ""}>
+            <option value="">Choisir une entreprise</option>
+            {entreprises.map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.nom}
+              </option>
+            ))}
+          </select>
+        </Champ>
+      )}
 
       <div className={compte ? "flex flex-wrap items-center gap-3 pt-2" : ""}>
         <button

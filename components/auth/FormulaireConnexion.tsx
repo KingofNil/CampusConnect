@@ -38,7 +38,7 @@ export default function FormulaireConnexion() {
           key={etat?.email}
           aria-invalid={!!erreurs.email}
           aria-describedby={erreurs.email ? "email-erreur" : undefined}
-          placeholder="prenom.nom@ecole.fr"
+          placeholder="prenom.nom@exemple.fr"
           className={champ(!!erreurs.email)}
         />
         {erreurs.email && (

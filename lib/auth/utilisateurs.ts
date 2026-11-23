@@ -1,144 +1,160 @@
 import "server-only";
 import bcrypt from "bcryptjs";
+import { prisma } from "@/lib/db";
+import type { Utilisateur as UtilisateurBase } from "@/lib/generated/prisma/client";
+import { roles, type Role } from "@/lib/roles";
 
-// Comptes de l'espace école (table UTILISATEUR), gardés en mémoire côté serveur.
-// À remplacer par Prisma quand la base existera : seules les fonctions de ce
-// fichier changent, le reste de l'application ne lit jamais la liste directement.
-// Attention : la mémoire est remise à zéro à chaque redémarrage du serveur.
+// Comptes : table « utilisateurs » (voir prisma/schema.prisma). Tous gérés par l'admin.
+// Le hash du mot de passe (colonne mdp) ne sort jamais de ce fichier.
 
-export type Role = "gestionnaire" | "admin";
-export const roles: Role[] = ["gestionnaire", "admin"];
+export { roles, type Role };
 
-type UtilisateurStocke = {
-  id: number; // PK, auto-incrémenté
-  email: string; // obligatoire, unique
-  motDePasse: string; // hash bcrypt, jamais en clair
-  nom: string; // obligatoire
+export type Utilisateur = {
+  id: number;
+  prenom: string | null;
+  nom: string;
+  email: string;
   role: Role;
   createdAt: Date;
+  entrepriseId: number | null; // compte entreprise : fiche rattachée
 };
 
-// Ce qui sort de ce fichier : jamais le hash du mot de passe.
-export type Utilisateur = Omit<UtilisateurStocke, "motDePasse">;
+const COUT_BCRYPT = 10;
 
-// Comptes de démo (mots de passe dans le README) :
-//   admin@campusconnect.fr        / Admin2026!
-//   gestionnaire@campusconnect.fr / Gestion2026!
-let comptes: UtilisateurStocke[] = [
-  {
-    id: 1,
-    email: "admin@campusconnect.fr",
-    motDePasse: "$2b$10$rUeDfB0cbwb.tnbQ.8ks4.tnd6d1.84RZtfG93Cym3EkFlFGhVe/W",
-    nom: "Admin CampusConnect",
-    role: "admin",
-    createdAt: new Date("2026-11-01T09:00:00Z"),
-  },
-  {
-    id: 2,
-    email: "gestionnaire@campusconnect.fr",
-    motDePasse: "$2b$10$LStdKgp1anrTFrXbm6G6B.wUP8ouJiK4reSyz3xC8djog9HijpQ1i",
-    nom: "Service relations entreprises",
-    role: "gestionnaire",
-    createdAt: new Date("2026-11-02T09:00:00Z"),
-  },
-];
-
-const sansMotDePasse = (c: UtilisateurStocke): Utilisateur => ({
-  id: c.id,
-  email: c.email,
-  nom: c.nom,
-  role: c.role,
-  createdAt: c.createdAt,
+const sansMotDePasse = (u: UtilisateurBase): Utilisateur => ({
+  id: u.id,
+  prenom: u.prenom,
+  nom: u.nom,
+  email: u.email,
+  role: u.role as Role,
+  createdAt: u.createdAt,
+  entrepriseId: u.entrepriseId,
 });
+
 const normaliserEmail = (email: string) => email.trim().toLowerCase();
+
+export const nomComplet = (u: Pick<Utilisateur, "prenom" | "nom">) =>
+  [u.prenom, u.nom].filter(Boolean).join(" ");
 
 // Hash factice : on compare quand même quand le mail est inconnu, pour que le
 // temps de réponse ne révèle pas si un compte existe.
 const HASH_FACTICE = "$2b$10$YOVeDSCDJydIYcpChj.VS.9U/yOJPBotud.wjrM6CxDm297UqlELe";
+
+// Erreur métier ; « champ » indique le champ du formulaire concerné, s'il y en a un.
+export class ErreurCompte extends Error {
+  constructor(
+    message: string,
+    public champ?: "email" | "role" | "entrepriseId",
+  ) {
+    super(message);
+  }
+}
+
+export function hasherMotDePasse(motDePasse: string): Promise<string> {
+  return bcrypt.hash(motDePasse, COUT_BCRYPT);
+}
 
 // Renvoie l'utilisateur si le mail et le mot de passe correspondent, sinon null.
 export async function verifierIdentifiants(
   email: string,
   motDePasse: string,
 ): Promise<Utilisateur | null> {
-  const compte = comptes.find((c) => c.email === normaliserEmail(email));
-  const ok = await bcrypt.compare(motDePasse, compte?.motDePasse ?? HASH_FACTICE);
+  const compte = await prisma.utilisateur.findUnique({
+    where: { email: normaliserEmail(email) },
+  });
+  const ok = await bcrypt.compare(motDePasse, compte?.mdp ?? HASH_FACTICE);
   return compte && ok ? sansMotDePasse(compte) : null;
 }
 
 export async function trouverUtilisateur(id: number): Promise<Utilisateur | null> {
-  const compte = comptes.find((c) => c.id === id);
+  const compte = await prisma.utilisateur.findUnique({ where: { id } });
   return compte ? sansMotDePasse(compte) : null;
 }
 
 export async function listerUtilisateurs(): Promise<Utilisateur[]> {
+  const comptes = await prisma.utilisateur.findMany({ orderBy: { createdAt: "asc" } });
   return comptes.map(sansMotDePasse);
 }
 
-// Erreur métier ; « champ » indique le champ du formulaire concerné, s'il y en a un.
-export class ErreurCompte extends Error {
-  constructor(
-    message: string,
-    public champ?: "email" | "role",
-  ) {
-    super(message);
-  }
+// Un compte entreprise doit être rattaché à une fiche existante ; les autres à aucune.
+async function entrepriseDuCompte(role: Role, entrepriseId: number | null): Promise<number | null> {
+  if (role !== "entreprise") return null;
+  if (!entrepriseId)
+    throw new ErreurCompte("Choisis l'entreprise que ce compte représente.", "entrepriseId");
+  if (!(await prisma.entreprise.count({ where: { id: entrepriseId } })))
+    throw new ErreurCompte("Cette entreprise n'existe pas.", "entrepriseId");
+  return entrepriseId;
 }
 
-export async function creerUtilisateur(data: {
+async function verifierEmailLibre(email: string, saufId?: number) {
+  const existant = await prisma.utilisateur.findUnique({ where: { email } });
+  if (existant && existant.id !== saufId)
+    throw new ErreurCompte("Un compte existe déjà avec ce mail.", "email");
+}
+
+type DonneesCompte = {
   email: string;
-  motDePasse: string;
+  prenom: string | null;
   nom: string;
   role: Role;
-}): Promise<Utilisateur> {
+  entrepriseId: number | null;
+};
+
+export async function creerUtilisateur(
+  data: DonneesCompte & { motDePasse: string },
+): Promise<Utilisateur> {
   const email = normaliserEmail(data.email);
-  if (comptes.some((c) => c.email === email))
-    throw new ErreurCompte("Un compte existe déjà avec ce mail.", "email");
-  const compte: UtilisateurStocke = {
-    id: Math.max(0, ...comptes.map((c) => c.id)) + 1,
-    email,
-    motDePasse: await bcrypt.hash(data.motDePasse, 10),
-    nom: data.nom.trim(),
-    role: data.role,
-    createdAt: new Date(),
-  };
-  comptes = [...comptes, compte];
+  await verifierEmailLibre(email);
+  const compte = await prisma.utilisateur.create({
+    data: {
+      email,
+      mdp: await hasherMotDePasse(data.motDePasse),
+      prenom: data.prenom?.trim() || null,
+      nom: data.nom.trim(),
+      role: data.role,
+      entrepriseId: await entrepriseDuCompte(data.role, data.entrepriseId),
+    },
+  });
   return sansMotDePasse(compte);
 }
 
-// Modifie nom, mail et rôle. Le mot de passe n'est changé (et re-hashé) que s'il est fourni.
+// Modifie prénom, nom, mail et rôle. Le mot de passe n'est changé (et re-hashé) que s'il est fourni.
 export async function modifierUtilisateur(
   id: number,
-  data: { email: string; nom: string; role: Role; motDePasse?: string },
+  data: DonneesCompte & { motDePasse?: string },
 ): Promise<Utilisateur> {
-  const compte = comptes.find((c) => c.id === id);
+  const compte = await prisma.utilisateur.findUnique({ where: { id } });
   if (!compte) throw new ErreurCompte("Ce compte n'existe pas.");
 
   const email = normaliserEmail(data.email);
-  if (comptes.some((c) => c.email === email && c.id !== id))
-    throw new ErreurCompte("Un compte existe déjà avec ce mail.", "email");
+  await verifierEmailLibre(email, id);
 
-  const nbAdmins = comptes.filter((c) => c.role === "admin").length;
-  if (compte.role === "admin" && data.role !== "admin" && nbAdmins === 1)
-    throw new ErreurCompte("Il doit rester au moins un compte admin.", "role");
+  if (compte.role === "admin" && data.role !== "admin") {
+    const nbAdmins = await prisma.utilisateur.count({ where: { role: "admin" } });
+    if (nbAdmins === 1) throw new ErreurCompte("Il doit rester au moins un compte admin.", "role");
+  }
 
-  const modifie: UtilisateurStocke = {
-    ...compte,
-    email,
-    nom: data.nom.trim(),
-    role: data.role,
-    motDePasse: data.motDePasse
-      ? await bcrypt.hash(data.motDePasse, 10)
-      : compte.motDePasse,
-  };
-  comptes = comptes.map((c) => (c.id === id ? modifie : c));
+  const modifie = await prisma.utilisateur.update({
+    where: { id },
+    data: {
+      email,
+      prenom: data.prenom?.trim() || null,
+      nom: data.nom.trim(),
+      role: data.role,
+      entrepriseId: await entrepriseDuCompte(data.role, data.entrepriseId),
+      ...(data.motDePasse ? { mdp: await hasherMotDePasse(data.motDePasse) } : {}),
+    },
+  });
   return sansMotDePasse(modifie);
 }
 
+// Les offres créées par ce compte sont conservées (id_auteur passe à NULL).
 export async function supprimerUtilisateur(id: number): Promise<void> {
-  const compte = comptes.find((c) => c.id === id);
+  const compte = await prisma.utilisateur.findUnique({ where: { id } });
   if (!compte) throw new ErreurCompte("Ce compte n'existe pas.");
-  if (compte.role === "admin" && comptes.filter((c) => c.role === "admin").length === 1)
-    throw new ErreurCompte("Impossible de supprimer le dernier compte admin.");
-  comptes = comptes.filter((c) => c.id !== id);
+  if (compte.role === "admin") {
+    const nbAdmins = await prisma.utilisateur.count({ where: { role: "admin" } });
+    if (nbAdmins === 1) throw new ErreurCompte("Impossible de supprimer le dernier compte admin.");
+  }
+  await prisma.utilisateur.delete({ where: { id } });
 }

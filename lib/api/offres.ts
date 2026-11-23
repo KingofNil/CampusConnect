@@ -1,130 +1,81 @@
-// Requêtes API pour les offres.
+// Requêtes API pour les offres (voir app/api/offres).
 //
-// Même principe que lib/api/entreprises.ts : sans NEXT_PUBLIC_API_URL, on
-// travaille sur les données en dur (lib/offres.ts) gardées en mémoire.
+//   GET    /offres?entrepriseId=&statut=&validation=  → Offre[] (selon le rôle)
+//   GET    /offres/:id                                → Offre
+//   POST   /offres                                    → Offre créée (école : validée ; entreprise : en attente)
+//   PUT    /offres/:id                                → Offre modifiée (entreprise : repasse en attente)
+//   PATCH  /offres/:id   { statut }                   → Offre modifiée
+//   DELETE /offres/:id                                → 204
+//   POST   /offres/:id/validation { decision, motif } → Offre (école / admin)
 //
-// Routes attendues :
-//   GET    /offres                    → Offre[]
-//   GET    /offres?entrepriseId=:id  → Offre[] de cette entreprise
-//   GET    /offres?statut=ouverte     → Offre[] ouvertes (page étudiant /offres)
-//                                       (les deux filtres peuvent se combiner)
-//   GET    /offres/:id                → Offre (404 si absente)
-//   POST   /offres                    → Offre créée (corps : OffreInput)
-//   PUT    /offres/:id                → Offre modifiée (corps : OffreInput)
-//   PATCH  /offres/:id                → Offre modifiée (corps : { statut })
-//   DELETE /offres/:id                → 204
-//
-// Règle métier : une offre dont la date limite est passée est clôturée.
-// L'API devra l'appliquer aussi ; en attendant, on le fait ici.
+// Règle métier : une offre dont la date limite est passée est clôturée (appliquée en base).
+// Le navigateur la réapplique par sécurité (statutEffectif dans lib/offres.ts).
 
-import { API_URL, ApiError, attendre, requete } from "@/lib/api/client";
+import { API_URL, requete } from "@/lib/api/client";
 import {
   estExpiree,
-  offresGestionDemo,
   type Offre,
   type OffreInput,
   type StatutOffre,
+  type StatutValidation,
 } from "@/lib/offres";
 
 const URL_OFFRES = `${API_URL}/offres`;
 
-// ---------- Données en dur (en attendant l'API) ----------
-
-let memoire: Offre[] = offresGestionDemo.map((o) => ({ ...o }));
-
-function introuvable(id: number): never {
-  throw new ApiError(`Offre ${id} introuvable.`, 404);
-}
-
-// Clôture une offre expirée avant de l'enregistrer ou de la renvoyer.
-function cloturerSiExpiree<T extends Pick<Offre, "statut" | "dateLimite">>(o: T): T {
+function cloturerSiExpiree(o: Offre): Offre {
   return estExpiree(o) && o.statut !== "clôturée" ? { ...o, statut: "clôturée" } : o;
 }
 
-// ---------- Fonctions exportées ----------
-
-export type FiltreOffres = { entrepriseId?: number; statut?: StatutOffre };
+export type FiltreOffres = {
+  entrepriseId?: number;
+  statut?: StatutOffre;
+  validation?: StatutValidation;
+};
 
 export async function listerOffres(filtre: FiltreOffres = {}): Promise<Offre[]> {
-  const garder = (o: Offre) =>
-    (filtre.entrepriseId === undefined || o.entrepriseId === filtre.entrepriseId) &&
-    (filtre.statut === undefined || o.statut === filtre.statut);
-
-  if (API_URL) {
-    const params = new URLSearchParams();
-    if (filtre.entrepriseId !== undefined)
-      params.set("entrepriseId", String(filtre.entrepriseId));
-    if (filtre.statut) params.set("statut", filtre.statut);
-    const query = params.size ? `?${params}` : "";
-    const offres = await requete<Offre[]>(`${URL_OFFRES}${query}`, { cache: "no-store" });
-    // On clôture puis refiltre : une offre expirée ne passe jamais pour ouverte,
-    // même si l'API ne l'a pas encore clôturée.
-    return offres.map(cloturerSiExpiree).filter(garder);
-  }
-
-  await attendre();
-  memoire = memoire.map(cloturerSiExpiree);
-  return memoire.filter(garder).map((o) => ({ ...o }));
+  const params = new URLSearchParams();
+  if (filtre.entrepriseId !== undefined) params.set("entrepriseId", String(filtre.entrepriseId));
+  if (filtre.statut) params.set("statut", filtre.statut);
+  if (filtre.validation) params.set("validation", filtre.validation);
+  const query = params.size ? `?${params}` : "";
+  const offres = await requete<Offre[]>(`${URL_OFFRES}${query}`);
+  return offres
+    .map(cloturerSiExpiree)
+    .filter((o) => filtre.statut === undefined || o.statut === filtre.statut);
 }
 
 export async function recupererOffre(id: number): Promise<Offre> {
-  if (API_URL)
-    return cloturerSiExpiree(
-      await requete<Offre>(`${URL_OFFRES}/${id}`, { cache: "no-store" }),
-    );
-
-  await attendre();
-  const offre = memoire.find((o) => o.id === id);
-  return offre ? cloturerSiExpiree({ ...offre }) : introuvable(id);
+  return cloturerSiExpiree(await requete<Offre>(`${URL_OFFRES}/${id}`));
 }
 
-export async function creerOffre(data: OffreInput): Promise<Offre> {
-  const corps = cloturerSiExpiree(data);
-  if (API_URL)
-    return requete<Offre>(URL_OFFRES, { method: "POST", body: JSON.stringify(corps) });
-
-  await attendre();
-  const id = Math.max(0, ...memoire.map((o) => o.id)) + 1;
-  const offre = { id, ...corps };
-  memoire = [...memoire, offre];
-  return { ...offre };
+// L'auteur est l'utilisateur connecté (déduit de la session par le serveur).
+export function creerOffre(data: OffreInput): Promise<Offre> {
+  return requete<Offre>(URL_OFFRES, { method: "POST", body: JSON.stringify(data) });
 }
 
-export async function modifierOffre(id: number, data: OffreInput): Promise<Offre> {
-  const corps = cloturerSiExpiree(data);
-  if (API_URL)
-    return requete<Offre>(`${URL_OFFRES}/${id}`, { method: "PUT", body: JSON.stringify(corps) });
-
-  await attendre();
-  if (!memoire.some((o) => o.id === id)) introuvable(id);
-  const offre = { id, ...corps };
-  memoire = memoire.map((o) => (o.id === id ? offre : o));
-  return { ...offre };
+export function modifierOffre(id: number, data: OffreInput): Promise<Offre> {
+  return requete<Offre>(`${URL_OFFRES}/${id}`, { method: "PUT", body: JSON.stringify(data) });
 }
 
-export async function changerStatutOffre(id: number, statut: StatutOffre): Promise<Offre> {
-  if (API_URL)
-    return requete<Offre>(`${URL_OFFRES}/${id}`, {
-      method: "PATCH",
-      body: JSON.stringify({ statut }),
-    });
-
-  await attendre();
-  const offre = memoire.find((o) => o.id === id) ?? introuvable(id);
-  if (statut === "ouverte" && estExpiree(offre))
-    throw new ApiError(
-      "La date limite est passée : modifie-la avant de rouvrir l'offre.",
-      409,
-    );
-  const modifiee = { ...offre, statut };
-  memoire = memoire.map((o) => (o.id === id ? modifiee : o));
-  return { ...modifiee };
+export function changerStatutOffre(id: number, statut: StatutOffre): Promise<Offre> {
+  return requete<Offre>(`${URL_OFFRES}/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ statut }),
+  });
 }
 
-export async function supprimerOffre(id: number): Promise<void> {
-  if (API_URL) return requete<void>(`${URL_OFFRES}/${id}`, { method: "DELETE" });
+export function supprimerOffre(id: number): Promise<void> {
+  return requete<void>(`${URL_OFFRES}/${id}`, { method: "DELETE" });
+}
 
-  await attendre();
-  if (!memoire.some((o) => o.id === id)) introuvable(id);
-  memoire = memoire.filter((o) => o.id !== id);
+// École / admin : valide ou refuse une offre proposée par une entreprise.
+export function validerOffre(
+  id: number,
+  decision: "validee" | "refusee",
+  motif?: string,
+): Promise<Offre> {
+  return requete<Offre>(`${URL_OFFRES}/${id}/validation`, {
+    method: "POST",
+    body: JSON.stringify({ decision, motif }),
+  });
 }

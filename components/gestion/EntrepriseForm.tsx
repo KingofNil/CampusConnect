@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { CircleAlert } from "lucide-react";
-import { creerEntreprise, modifierEntreprise } from "@/lib/api/entreprises";
+import ChampLogo from "@/components/ChampLogo";
+import { creerEntreprise, envoyerLogo, modifierEntreprise } from "@/lib/api/entreprises";
 import { definirFlash } from "@/lib/flash";
 import {
   secteursSuggeres,
@@ -78,6 +79,7 @@ export default function EntrepriseForm({ entreprise }: Props) {
   const [erreurs, setErreurs] = useState<Erreurs>({});
   const [erreurApi, setErreurApi] = useState<string | null>(null);
   const [envoi, setEnvoi] = useState(false);
+  const [logo, setLogo] = useState<File | null>(null);
 
   function changer(champ: Champ, valeur: string) {
     setValeurs((v) => ({ ...v, [champ]: valeur }));
@@ -102,6 +104,8 @@ export default function EntrepriseForm({ entreprise }: Props) {
       const resultat = entreprise
         ? await modifierEntreprise(entreprise.id, data)
         : await creerEntreprise(data);
+      // L'école publie le logo directement (une entreprise passe par une demande validée).
+      if (logo) await envoyerLogo(resultat.id, logo);
       definirFlash(`« ${resultat.nom} » a été ${modification ? "modifiée" : "ajoutée"}.`);
       router.push("/gestion/entreprise");
     } catch (err) {
@@ -139,6 +143,10 @@ export default function EntrepriseForm({ entreprise }: Props) {
           Erreur : {erreurApi}
         </p>
       )}
+
+      <div className="mb-6">
+        <ChampLogo logoActuel={entreprise?.logoUrl ?? null} onChange={setLogo} />
+      </div>
 
       <div className="grid gap-5 md:grid-cols-2">
         <Bloc champ="nom" label="Nom" obligatoire erreur={erreurs.nom}>

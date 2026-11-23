@@ -9,13 +9,15 @@ import {
   CircleAlert,
   CircleCheck,
   Clock,
-  Lock,
+  Inbox,
   Plus,
   TriangleAlert,
 } from "lucide-react";
 import BadgeContrat from "@/components/BadgeContrat";
+import LogoEntreprise from "@/components/LogoEntreprise";
 import { messageErreur } from "@/lib/api/client";
 import { listerEntreprises } from "@/lib/api/entreprises";
+import { listerModifications } from "@/lib/api/modifications";
 import { listerOffres } from "@/lib/api/offres";
 import type { Entreprise } from "@/lib/entreprises";
 import { joursRestants, statutEffectif, type Offre } from "@/lib/offres";
@@ -24,15 +26,22 @@ const SEUIL_JOURS = 7; // « se clôture bientôt »
 
 // Indicateurs et listes « à surveiller » de l'espace école.
 export default function TableauDeBord() {
-  const [donnees, setDonnees] = useState<{ offres: Offre[]; entreprises: Entreprise[] } | null>(
+  const [donnees, setDonnees] = useState<{
+    offres: Offre[];
+    entreprises: Entreprise[];
+    fichesEnAttente: number;
+  } | null>(
     null,
   );
   const [erreur, setErreur] = useState<string | null>(null);
 
   useEffect(() => {
     let actif = true;
-    Promise.all([listerOffres(), listerEntreprises()])
-      .then(([offres, entreprises]) => actif && setDonnees({ offres, entreprises }))
+    Promise.all([listerOffres(), listerEntreprises(), listerModifications()])
+      .then(
+        ([offres, entreprises, modifs]) =>
+          actif && setDonnees({ offres, entreprises, fichesEnAttente: modifs.length }),
+      )
       .catch((err) => actif && setErreur(messageErreur(err)));
     return () => {
       actif = false;
@@ -42,7 +51,10 @@ export default function TableauDeBord() {
   const stats = useMemo(() => {
     if (!donnees) return null;
     const { offres, entreprises } = donnees;
-    const ouvertes = offres.filter((o) => statutEffectif(o) === "ouverte");
+    // « Ouvertes » = visibles des étudiants : validées et pas clôturées.
+    const ouvertes = offres.filter(
+      (o) => o.validation === "validee" && statutEffectif(o) === "ouverte",
+    );
     const bientot = ouvertes
       .map((o) => ({ offre: o, jours: joursRestants(o) }))
       .filter((x): x is { offre: Offre; jours: number } => x.jours !== null && x.jours <= SEUIL_JOURS)
@@ -51,7 +63,8 @@ export default function TableauDeBord() {
     return {
       entreprises: entreprises.length,
       ouvertes: ouvertes.length,
-      cloturees: offres.length - ouvertes.length,
+      aValider:
+        offres.filter((o) => o.validation === "en_attente").length + donnees.fichesEnAttente,
       bientot,
       sansOffre: entreprises.filter((e) => !avecOffreOuverte.has(e.id)),
       parId: new Map(entreprises.map((e) => [e.id, e])),
@@ -97,11 +110,12 @@ export default function TableauDeBord() {
           ton={stats && stats.bientot.length > 0 ? "alerte" : undefined}
         />
         <Tuile
-          href="/gestion/offre"
-          icone={<Lock size={18} />}
-          label="Offres clôturées"
-          valeur={stats?.cloturees}
-          detail="plus visibles par les étudiants"
+          href="/gestion/validations"
+          icone={<Inbox size={18} />}
+          label="À valider"
+          valeur={stats?.aValider}
+          detail="offres et fiches proposées"
+          ton={stats && stats.aValider > 0 ? "alerte" : undefined}
         />
       </section>
 
@@ -154,12 +168,7 @@ export default function TableauDeBord() {
             <ul className="divide-y divide-line">
               {stats.sansOffre.slice(0, 5).map((e) => (
                 <li key={e.id} className="flex items-center gap-3 px-2 py-3">
-                  <div
-                    aria-hidden
-                    className="flex size-9 shrink-0 items-center justify-center rounded-md bg-plum-soft font-display text-body text-plum"
-                  >
-                    {e.nom.charAt(0)}
-                  </div>
+                  <LogoEntreprise entreprise={e} taille="sm" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-body font-semibold text-ink">{e.nom}</p>
                     <p className="truncate text-caption font-medium text-ink-muted">
