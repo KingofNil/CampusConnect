@@ -37,9 +37,12 @@ Puis ouvrir http://localhost:3000.
 app/                  Pages et layout (App Router)
   globals.css         Couleurs et polices (tokens Tailwind)
   layout.tsx          Layout racine
-  page.tsx            Page d'accueil (présentation + démo)
-components/           Composants React (carte d'offre, démos)
-lib/demo-data.ts      Données fictives de la démo
+  page.tsx            Page d'accueil (choix de l'espace)
+  offres/             Espace étudiant : offres ouvertes, lecture seule
+  gestion/            Espace école : entreprises et offres (CRUD)
+components/           Composants React
+lib/                  Modèles, données en dur et helpers
+lib/api/              Requêtes API (données en dur tant que NEXT_PUBLIC_API_URL n'est pas défini)
 public/logo/          Logo
 docs/charte-graphique/ Charte graphique (Markdown, PDF, tokens)
 .github/workflows/    Déploiement automatique

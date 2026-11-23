@@ -13,7 +13,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import DialogueConfirmation from "@/components/gestion/DialogueConfirmation";
-import { BadgeContrat } from "@/components/OffreCard";
+import BadgeContrat from "@/components/BadgeContrat";
 import { messageErreur } from "@/lib/api/client";
 import { listerEntreprises } from "@/lib/api/entreprises";
 import { changerStatutOffre, listerOffres, supprimerOffre } from "@/lib/api/offres";

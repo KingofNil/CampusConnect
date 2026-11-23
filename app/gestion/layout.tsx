@@ -28,8 +28,13 @@ export default function GestionLayout({ children }: LayoutProps<"/gestion">) {
                 Offres
               </Link>
             </li>
-            <li className="ml-2 hidden rounded-full bg-plum-soft px-3 py-1 text-caption font-medium text-plum sm:block">
-              Espace école
+            <li className="ml-2 hidden sm:block">
+              <Link
+                href="/gestion"
+                className="rounded-full bg-plum-soft px-3 py-1 text-caption font-medium text-plum hover:bg-surface-subtle"
+              >
+                Espace école
+              </Link>
             </li>
           </ul>
         </nav>

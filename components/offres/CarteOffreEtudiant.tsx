@@ -1,5 +1,5 @@
 import { CalendarDays, ExternalLink, Mail, MapPin, Phone } from "lucide-react";
-import { BadgeContrat } from "@/components/OffreCard";
+import BadgeContrat from "@/components/BadgeContrat";
 import type { Entreprise } from "@/lib/entreprises";
 import { formaterDate, joursRestants, type Offre } from "@/lib/offres";
 
