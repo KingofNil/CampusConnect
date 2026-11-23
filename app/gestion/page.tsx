@@ -11,18 +11,21 @@ export default function PageGestion() {
   return (
     <div className="flex min-h-[60vh] flex-col items-center justify-center">
       <h1 className="sr-only">Espace école</h1>
-      <div className="grid w-full max-w-3xl gap-6 md:grid-cols-2">
+      <div className="grid w-full max-w-4xl gap-8 md:grid-cols-2">
         <CarteChoix
           href="/gestion/entreprise"
-          icone={<Building2 size={22} />}
+          icone={<Building2 size={36} />}
           titre="Entreprises"
           texte="Crée, modifie ou supprime les fiches des entreprises partenaires."
+          action="Gérer les entreprises"
         />
         <CarteChoix
           href="/gestion/offre"
-          icone={<Briefcase size={22} />}
+          icone={<Briefcase size={36} />}
           titre="Offres"
+          accent="coral"
           texte="Crée, modifie, clôture ou supprime les offres."
+          action="Gérer les offres"
         />
       </div>
     </div>
