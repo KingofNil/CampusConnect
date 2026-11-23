@@ -1,42 +1,61 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { ArrowRight, Briefcase, Building2, Users } from "lucide-react";
-import CarteChoix from "@/components/CarteChoix";
+import { ArrowRight, Building2, Plus, Users } from "lucide-react";
+import TableauDeBord from "@/components/gestion/TableauDeBord";
 import { utilisateurConnecte } from "@/lib/auth/session";
 
 export const metadata: Metadata = {
   title: "Espace école · CampusConnect",
 };
 
-// Accueil de l'espace école : entreprises, offres, et comptes pour l'admin.
+// Accueil de l'espace école : tableau de bord + raccourcis.
 export default function PageGestion() {
   return (
-    <div className="flex min-h-[60vh] flex-col items-center justify-center">
-      <h1 className="sr-only">Espace école</h1>
-      <div className="grid w-full max-w-4xl gap-8 md:grid-cols-2">
-        <CarteChoix
-          href="/gestion/entreprise"
-          icone={<Building2 size={36} />}
-          titre="Entreprises"
-          texte="Crée, modifie ou supprime les fiches des entreprises partenaires."
-          action="Gérer les entreprises"
-        />
-        <CarteChoix
-          href="/gestion/offre"
-          icone={<Briefcase size={36} />}
-          titre="Offres"
-          accent="coral"
-          texte="Crée, modifie, clôture ou supprime les offres."
-          action="Gérer les offres"
-        />
+    <>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-overline font-semibold uppercase text-ink-muted">Espace école</p>
+          <h1 className="mt-2 font-display text-h1 font-bold text-plum">
+            {/* Lit la session : derrière un Suspense (Cache Components). */}
+            <Suspense fallback="Bonjour">
+              <Salutation />
+            </Suspense>
+          </h1>
+        </div>
+        <div className="flex flex-wrap gap-3">
+          <Link
+            href="/gestion/entreprise/new"
+            className="inline-flex min-h-11 items-center gap-2 rounded-md border border-line-strong bg-surface px-5 font-semibold text-plum hover:bg-surface-subtle"
+          >
+            <Building2 size={18} aria-hidden />
+            Ajouter une entreprise
+          </Link>
+          <Link
+            href="/gestion/offre/new"
+            className="inline-flex min-h-11 items-center gap-2 rounded-md bg-plum px-5 font-semibold text-surface hover:bg-plum-strong"
+          >
+            <Plus size={18} aria-hidden />
+            Ajouter une offre
+          </Link>
+        </div>
       </div>
-      {/* Lit la session : derrière un Suspense (Cache Components). */}
+
+      <div className="mt-8">
+        <TableauDeBord />
+      </div>
+
       <Suspense fallback={null}>
         <CarteComptes />
       </Suspense>
-    </div>
+    </>
   );
+}
+
+async function Salutation() {
+  const utilisateur = await utilisateurConnecte();
+  const prenom = utilisateur?.nom.split(" ")[0];
+  return prenom ? `Bonjour, ${prenom}` : "Bonjour";
 }
 
 async function CarteComptes() {
@@ -46,7 +65,7 @@ async function CarteComptes() {
   return (
     <Link
       href="/gestion/comptes"
-      className="group mt-8 flex w-full max-w-4xl items-center gap-4 rounded-lg border border-line bg-surface p-5 transition hover:-translate-y-px hover:border-line-strong hover:shadow-hover"
+      className="group mt-6 flex w-full items-center gap-4 rounded-lg border border-line bg-surface p-5 transition hover:-translate-y-px hover:border-line-strong hover:shadow-hover"
     >
       <span
         aria-hidden

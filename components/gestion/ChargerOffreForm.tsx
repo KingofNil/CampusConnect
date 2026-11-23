@@ -13,7 +13,13 @@ import type { Offre } from "@/lib/offres";
 
 // Charge la liste des entreprises (et l'offre à modifier si un id est donné),
 // puis affiche le formulaire.
-export default function ChargerOffreForm({ id }: { id?: number }) {
+export default function ChargerOffreForm({
+  id,
+  entrepriseIdInitial,
+}: {
+  id?: number;
+  entrepriseIdInitial?: number;
+}) {
   const [donnees, setDonnees] = useState<{
     entreprises: Entreprise[];
     offre?: Offre;
@@ -93,6 +99,7 @@ export default function ChargerOffreForm({ id }: { id?: number }) {
       entreprises={donnees.entreprises}
       offre={donnees.offre}
       auteurId={donnees.auteurId}
+      entrepriseIdInitial={entrepriseIdInitial}
     />
   );
 }

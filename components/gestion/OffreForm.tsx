@@ -30,7 +30,7 @@ type Valeurs = {
 type Champ = "titre" | "type" | "dateLimite" | "description" | "entrepriseId";
 type Erreurs = Partial<Record<Champ, string>>;
 
-function valeursInitiales(offre?: Offre): Valeurs {
+function valeursInitiales(offre?: Offre, entrepriseIdInitial?: number): Valeurs {
   if (!offre)
     return {
       titre: "",
@@ -39,7 +39,7 @@ function valeursInitiales(offre?: Offre): Valeurs {
       sansDateLimite: false,
       dateLimite: "",
       description: "",
-      entrepriseId: "",
+      entrepriseId: entrepriseIdInitial ? String(entrepriseIdInitial) : "",
     };
   return {
     titre: offre.titre,
@@ -75,6 +75,8 @@ function versInput(v: Valeurs, auteurId: number | null): OffreInput {
 }
 
 type Props = {
+  // Création : entreprise présélectionnée (lien « + Offre » du tableau de bord).
+  entrepriseIdInitial?: number;
   entreprises: Entreprise[];
   // Utilisateur connecté : enregistré comme auteur à la création.
   auteurId: number | null;
@@ -82,11 +84,22 @@ type Props = {
   offre?: Offre;
 };
 
-export default function OffreForm({ entreprises, auteurId, offre }: Props) {
+export default function OffreForm({
+  entreprises,
+  auteurId,
+  offre,
+  entrepriseIdInitial,
+}: Props) {
   const router = useRouter();
   const modification = !!offre;
 
-  const [valeurs, setValeurs] = useState<Valeurs>(() => valeursInitiales(offre));
+  const [valeurs, setValeurs] = useState<Valeurs>(() =>
+    valeursInitiales(
+      offre,
+      // Seulement si l'entreprise existe encore.
+      entreprises.some((e) => e.id === entrepriseIdInitial) ? entrepriseIdInitial : undefined,
+    ),
+  );
   const [erreurs, setErreurs] = useState<Erreurs>({});
   const [erreurApi, setErreurApi] = useState<string | null>(null);
   const [envoi, setEnvoi] = useState(false);

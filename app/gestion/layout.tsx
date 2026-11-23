@@ -54,7 +54,7 @@ async function MenuUtilisateur() {
           </Link>
         </li>
       )}
-      <li className="ml-2 flex items-center gap-2 border-l border-line pl-4">
+      <li className="flex items-center gap-2 sm:ml-2 sm:border-l sm:border-line sm:pl-4">
         <span className="hidden text-small font-medium text-ink-muted md:inline">
           {utilisateur.nom}
         </span>
