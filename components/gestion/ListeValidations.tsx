@@ -1,26 +1,43 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CalendarDays, Check, CircleAlert, CircleCheck, Inbox, X } from "lucide-react";
+import {
+  CalendarDays,
+  Check,
+  CircleAlert,
+  CircleCheck,
+  Inbox,
+  Pencil,
+  Sparkles,
+  X,
+} from "lucide-react";
 import BadgeContrat from "@/components/BadgeContrat";
 import LogoEntreprise from "@/components/LogoEntreprise";
 import { messageErreur } from "@/lib/api/client";
 import { listerEntreprises } from "@/lib/api/entreprises";
 import { listerModifications, traiterModification } from "@/lib/api/modifications";
-import { listerOffres, validerOffre } from "@/lib/api/offres";
+import {
+  listerDemandesOffres,
+  listerOffres,
+  traiterDemandeOffre,
+  validerOffre,
+} from "@/lib/api/offres";
 import {
   CHAMPS_ENTREPRISE,
   libellesChampEntreprise,
   type Entreprise,
   type ModificationEntreprise,
 } from "@/lib/entreprises";
-import { formaterDate, type Offre } from "@/lib/offres";
+import { formaterDate, type DemandeOffreAValider, type Offre } from "@/lib/offres";
 
-type Refus = { type: "offre" | "fiche"; id: number; titre: string };
+type TypeDemande = "offre" | "modif-offre" | "fiche";
+type Refus = { type: TypeDemande; id: number; titre: string };
 
 // École : offres et modifications de fiche proposées par les entreprises, à valider ou refuser.
 export default function ListeValidations() {
-  const [offres, setOffres] = useState<Offre[] | null>(null);
+  const [offres, setOffres] = useState<Offre[] | null>(null); // nouvelles offres
+  // Modifications d'offres déjà publiées.
+  const [demandes, setDemandes] = useState<DemandeOffreAValider[]>([]);
   const [modifs, setModifs] = useState<ModificationEntreprise[]>([]);
   const [entreprises, setEntreprises] = useState<Map<number, Entreprise>>(new Map());
   const [erreur, setErreur] = useState<string | null>(null);
@@ -30,10 +47,16 @@ export default function ListeValidations() {
 
   useEffect(() => {
     let actif = true;
-    Promise.all([listerOffres({ validation: "en_attente" }), listerModifications(), listerEntreprises()])
-      .then(([o, m, e]) => {
+    Promise.all([
+      listerOffres({ validation: "en_attente" }),
+      listerDemandesOffres(),
+      listerModifications(),
+      listerEntreprises(),
+    ])
+      .then(([o, d, m, e]) => {
         if (!actif) return;
         setOffres(o);
+        setDemandes(d);
         setModifs(m);
         setEntreprises(new Map(e.map((x) => [x.id, x])));
       })
@@ -44,7 +67,7 @@ export default function ListeValidations() {
   }, []);
 
   async function decider(
-    type: "offre" | "fiche",
+    type: TypeDemande,
     id: number,
     titre: string,
     decision: "validee" | "refusee",
@@ -57,6 +80,9 @@ export default function ListeValidations() {
       if (type === "offre") {
         await validerOffre(id, decision, motif);
         setOffres((l) => l?.filter((o) => o.id !== id) ?? null);
+      } else if (type === "modif-offre") {
+        await traiterDemandeOffre(id, decision, motif);
+        setDemandes((l) => l.filter((d) => d.id !== id));
       } else {
         await traiterModification(id, decision, motif);
         setModifs((l) => l.filter((m) => m.id !== id));
@@ -89,25 +115,29 @@ export default function ListeValidations() {
         {erreur && <Message type="erreur" texte={erreur} />}
       </div>
 
-      {/* Offres */}
+      {/* Offres : nouvelles offres et modifications d'offres publiées */}
       <section aria-labelledby="titre-offres-attente">
         <h2 id="titre-offres-attente" className="mb-4 font-display text-h2 font-bold text-ink">
-          Offres proposées
-          <span className="ml-2 text-body font-medium text-ink-muted">{offres.length}</span>
+          Offres
+          <span className="ml-2 text-body font-medium text-ink-muted">
+            {offres.length + demandes.length}
+          </span>
         </h2>
-        {offres.length === 0 ? (
+        {offres.length + demandes.length === 0 ? (
           <Vide texte="Aucune offre en attente de validation." />
         ) : (
           <ul className="space-y-3">
             {offres.map((o) => {
               const e = entreprises.get(o.entrepriseId);
+              const titre = `Nouvelle offre « ${o.titre} »`;
               return (
-                <li key={o.id} className="rounded-lg border border-line bg-surface p-5">
+                <li key={`n-${o.id}`} className="rounded-lg border border-line bg-surface p-5">
                   <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                     <div className="flex min-w-0 items-start gap-3">
                       <LogoEntreprise entreprise={e} />
                       <div className="min-w-0">
-                        <h3 className="text-title font-semibold text-ink">{o.titre}</h3>
+                        <BadgeDemande type="creation" />
+                        <h3 className="mt-2 text-title font-semibold text-ink">{o.titre}</h3>
                         <p className="mt-0.5 text-caption font-medium text-ink-muted">
                           {e?.nom ?? "Entreprise inconnue"} · proposée le {formaterDate(o.createdAt)}
                         </p>
@@ -128,10 +158,42 @@ export default function ListeValidations() {
                       </div>
                     </div>
                     <Decision
-                      nom={`« ${o.titre} »`}
+                      nom={`la nouvelle offre « ${o.titre} »`}
                       enCours={enCours === `offre-${o.id}`}
-                      onValider={() => decider("offre", o.id, `« ${o.titre} »`, "validee")}
-                      onRefuser={() => setRefus({ type: "offre", id: o.id, titre: `« ${o.titre} »` })}
+                      onValider={() => decider("offre", o.id, titre, "validee")}
+                      onRefuser={() => setRefus({ type: "offre", id: o.id, titre })}
+                    />
+                  </div>
+                </li>
+              );
+            })}
+            {demandes.map((d) => {
+              const e = entreprises.get(d.actuelle.entrepriseId);
+              const titre = `Modification de « ${d.actuelle.titre} »`;
+              return (
+                <li key={`m-${d.id}`} className="rounded-lg border border-line bg-surface p-5">
+                  <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                    <div className="flex min-w-0 flex-1 items-start gap-3">
+                      <LogoEntreprise entreprise={e} />
+                      <div className="min-w-0 flex-1">
+                        <BadgeDemande type="modification" />
+                        <h3 className="mt-2 text-title font-semibold text-ink">{d.actuelle.titre}</h3>
+                        <p className="mt-0.5 text-caption font-medium text-ink-muted">
+                          {e?.nom ?? "Entreprise inconnue"} · modification proposée le{" "}
+                          {formaterDate(d.createdAt)}
+                          {d.auteur ? ` par ${d.auteur}` : ""}
+                        </p>
+                        <p className="mt-2 text-small text-ink-muted">
+                          La version actuelle reste en ligne jusqu&apos;à ta décision.
+                        </p>
+                        <ComparaisonOffre actuelle={d.actuelle} proposee={d} />
+                      </div>
+                    </div>
+                    <Decision
+                      nom={`la modification de « ${d.actuelle.titre} »`}
+                      enCours={enCours === `modif-offre-${d.id}`}
+                      onValider={() => decider("modif-offre", d.id, titre, "validee")}
+                      onRefuser={() => setRefus({ type: "modif-offre", id: d.id, titre })}
                     />
                   </div>
                 </li>
@@ -196,7 +258,85 @@ export default function ListeValidations() {
   );
 }
 
-// Tableau « actuel → proposé » : seuls les champs modifiés sont mis en évidence.
+// Distingue clairement une nouvelle offre d'une modification d'offre déjà publiée
+// (libellé + icône + couleur).
+function BadgeDemande({ type }: { type: "creation" | "modification" }) {
+  return type === "creation" ? (
+    <span className="inline-flex items-center gap-1 rounded-sm bg-plum-soft px-2.5 py-1 text-caption font-semibold text-plum">
+      <Sparkles size={14} aria-hidden />
+      Nouvelle offre
+    </span>
+  ) : (
+    <span className="inline-flex items-center gap-1 rounded-sm bg-coral-soft px-2.5 py-1 text-caption font-semibold text-coral-text">
+      <Pencil size={14} aria-hidden />
+      Modification d&apos;une offre publiée
+    </span>
+  );
+}
+
+const champsOffre = [
+  { cle: "titre", libelle: "Titre" },
+  { cle: "type", libelle: "Contrat" },
+  { cle: "statut", libelle: "Statut" },
+  { cle: "dateLimite", libelle: "Date limite" },
+  { cle: "description", libelle: "Description" },
+] as const;
+
+type ChampOffre = (typeof champsOffre)[number]["cle"];
+
+function valeurOffre(
+  o: Pick<Offre, "titre" | "type" | "statut" | "dateLimite" | "description">,
+  cle: ChampOffre,
+): string {
+  if (cle === "dateLimite") return o.dateLimite ? formaterDate(o.dateLimite) : "Sans date limite";
+  if (cle === "statut") return o.statut === "ouverte" ? "Ouverte" : "Clôturée";
+  return o[cle] ?? "—";
+}
+
+// Offre : « actuel → proposé », seuls les champs modifiés.
+function ComparaisonOffre({
+  actuelle,
+  proposee,
+}: {
+  actuelle: Offre;
+  proposee: DemandeOffreAValider;
+}) {
+  const changes = champsOffre.filter(
+    (c) => valeurOffre(actuelle, c.cle) !== valeurOffre(proposee, c.cle),
+  );
+  if (changes.length === 0)
+    return <p className="mt-3 text-small text-ink-muted">Aucun champ modifié.</p>;
+  return (
+    <div className="mt-3 overflow-x-auto">
+      <table className="w-full min-w-[480px] text-left text-small">
+        <thead>
+          <tr className="text-overline font-semibold uppercase text-ink-muted">
+            <th className="py-2 pr-4 font-semibold">Champ</th>
+            <th className="py-2 pr-4 font-semibold">Actuel</th>
+            <th className="py-2 font-semibold">Proposé</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-line">
+          {changes.map((c) => (
+            <tr key={c.cle} className="align-top">
+              <th scope="row" className="py-2 pr-4 font-semibold text-ink">
+                {c.libelle}
+              </th>
+              <td className="whitespace-pre-line py-2 pr-4 text-ink-muted line-through">
+                {valeurOffre(actuelle, c.cle)}
+              </td>
+              <td className="whitespace-pre-line py-2 font-medium text-ink">
+                {valeurOffre(proposee, c.cle)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// Fiche : « actuel → proposé » : seuls les champs modifiés sont mis en évidence.
 function Comparaison({
   actuelle,
   proposee,

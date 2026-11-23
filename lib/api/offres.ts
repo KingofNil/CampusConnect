@@ -6,7 +6,9 @@
 //   PUT    /offres/:id                                → Offre modifiée (entreprise : repasse en attente)
 //   PATCH  /offres/:id   { statut }                   → Offre modifiée
 //   DELETE /offres/:id                                → 204
-//   POST   /offres/:id/validation { decision, motif } → Offre (école / admin)
+//   POST   /offres/:id/validation { decision, motif } → Offre : nouvelle offre (école / admin)
+//   GET    /offres/demandes                           → modifications d'offres publiées en attente
+//   POST   /offres/demandes/:id/validation            → valide / refuse une modification
 //
 // Règle métier : une offre dont la date limite est passée est clôturée (appliquée en base).
 // Le navigateur la réapplique par sécurité (statutEffectif dans lib/offres.ts).
@@ -14,6 +16,7 @@
 import { API_URL, requete } from "@/lib/api/client";
 import {
   estExpiree,
+  type DemandeOffreAValider,
   type Offre,
   type OffreInput,
   type StatutOffre,
@@ -75,6 +78,21 @@ export function validerOffre(
   motif?: string,
 ): Promise<Offre> {
   return requete<Offre>(`${URL_OFFRES}/${id}/validation`, {
+    method: "POST",
+    body: JSON.stringify({ decision, motif }),
+  });
+}
+
+export function listerDemandesOffres(): Promise<DemandeOffreAValider[]> {
+  return requete<DemandeOffreAValider[]>(`${URL_OFFRES}/demandes`);
+}
+
+export function traiterDemandeOffre(
+  id: number,
+  decision: "validee" | "refusee",
+  motif?: string,
+): Promise<void> {
+  return requete<void>(`${URL_OFFRES}/demandes/${id}/validation`, {
     method: "POST",
     body: JSON.stringify({ decision, motif }),
   });

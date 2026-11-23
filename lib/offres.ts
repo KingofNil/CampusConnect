@@ -23,6 +23,29 @@ export type Offre = {
   validation: StatutValidation;
   motifRefus: string | null;
   createdAt: string;
+  // Dernière demande de modification (offre publiée modifiée par l'entreprise).
+  // Toujours null pour un étudiant.
+  demande: DemandeOffre | null;
+};
+
+// Nouvelle version d'une offre publiée, proposée par l'entreprise.
+export type DemandeOffre = {
+  id: number;
+  etat: StatutValidation; // état de la demande
+  motifRefus: string | null;
+  createdAt: string;
+  titre: string;
+  type: TypeOffre;
+  statut: StatutOffre;
+  description: string | null;
+  dateLimite: string | null;
+};
+
+// Demande listée dans la page Validations, avec la version publiée pour comparer.
+export type DemandeOffreAValider = DemandeOffre & {
+  offreId: number;
+  auteur: string | null;
+  actuelle: Offre;
 };
 
 export const libellesValidation: Record<StatutValidation, string> = {
@@ -35,7 +58,7 @@ export const libellesValidation: Record<StatutValidation, string> = {
 // Ni l'id, ni l'auteur : le serveur déduit l'auteur de la session.
 export type OffreInput = Omit<
   Offre,
-  "id" | "auteurId" | "validation" | "motifRefus" | "createdAt"
+  "id" | "auteurId" | "validation" | "motifRefus" | "createdAt" | "demande"
 >;
 
 export const typesOffre: TypeOffre[] = ["Stage", "Alternance"];

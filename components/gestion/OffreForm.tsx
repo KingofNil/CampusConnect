@@ -94,9 +94,17 @@ export default function OffreForm({
   const modification = !!offre;
   const retour = espace === "ecole" ? "/gestion/offre" : "/entreprise";
 
+  // Entreprise qui modifie une offre publiée ayant déjà une demande en attente :
+  // on repart de cette demande (elle sera remplacée).
+  const demandeEnCours =
+    espace === "entreprise" && offre?.demande?.etat === "en_attente" ? offre.demande : null;
+  const base = offre && demandeEnCours ? { ...offre, ...demandeEnCours, id: offre.id } : offre;
+  // Modifier une offre publiée crée une demande : la version actuelle reste en ligne.
+  const publiee = espace === "entreprise" && offre?.validation === "validee";
+
   const [valeurs, setValeurs] = useState<Valeurs>(() =>
     valeursInitiales(
-      offre,
+      base,
       // Seulement si l'entreprise existe encore.
       entreprises.some((e) => e.id === entrepriseIdInitial) ? entrepriseIdInitial : undefined,
     ),
@@ -133,7 +141,9 @@ export default function OffreForm({
       const resultat = offre ? await modifierOffre(offre.id, data) : await creerOffre(data);
       definirFlash(
         espace === "entreprise"
-          ? `« ${resultat.titre} » a été envoyée à l'école : elle sera visible des étudiants après validation.`
+          ? publiee
+            ? `Ta modification de « ${resultat.titre} » a été envoyée à l'école. La version actuelle reste en ligne en attendant.`
+            : `« ${resultat.titre} » a été envoyée à l'école : elle sera visible des étudiants après validation.`
           : `« ${resultat.titre} » a été ${modification ? "modifiée" : "ajoutée"}.`,
       );
       router.push(retour);
@@ -171,8 +181,11 @@ export default function OffreForm({
       {espace === "entreprise" && (
         <p className="mb-6 flex items-center gap-2 rounded-md bg-plum-soft px-3 py-2 text-small font-medium text-plum">
           <Info size={16} aria-hidden />
-          L&apos;offre sera visible des étudiants une fois validée par l&apos;école
-          {modification ? " : toute modification repasse en validation." : "."}
+          {publiee
+            ? demandeEnCours
+              ? "Tu modifies ta demande en attente. La version actuelle de l'offre reste en ligne jusqu'à la validation."
+              : "Cette offre est en ligne : ta modification sera publiée après validation par l'école. En attendant, la version actuelle reste visible."
+            : "L'offre sera visible des étudiants une fois validée par l'école."}
         </p>
       )}
 

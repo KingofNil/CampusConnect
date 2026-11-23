@@ -36,6 +36,7 @@ Schéma : [`prisma/schema.prisma`](prisma/schema.prisma), d'après le MCD du pro
 | `offre` | `id_offre`, `titre`, `type`, `statut` (obligatoires), `description`, `date_limite_offre` (NULL = sans limite), `statut_validation` (en_attente / validee / refusee), `motif_refus`, `created_at`, `id_entreprise` → entreprise, `id_auteur` → utilisateurs |
 | `utilisateurs` | `id_utilisateurs`, `prenom`, `nom_utilisateurs`, `email` (unique, identifiant), `role_utilisateurs` (etudiant / entreprise / ecole / admin), `mdp` (hash bcrypt), `created_at`, `id_entreprise` → entreprise (comptes entreprise) |
 | `favori` | `id_utilisateurs` → utilisateurs, `id_offre` → offre (clé composée), `created_at` — offres mises en favori par un étudiant |
+| `modification_offre` | `id_modification_offre`, `id_offre`, `id_auteur`, la version proposée (`titre`, `type`, `statut_offre`, `description`, `date_limite_offre`), `statut` (en_attente / validee / refusee), `motif_refus`, `created_at`, `traitee_le` |
 | `modification_entreprise` | `id_modification`, `id_entreprise`, `id_auteur`, la fiche proposée (`nom`… `numero`, `logo`), `statut` (en_attente / validee / refusee), `motif_refus`, `created_at`, `traitee_le` |
 
 Règles appliquées par le serveur :
@@ -43,7 +44,8 @@ Règles appliquées par le serveur :
 - une offre dont la date limite est passée est clôturée automatiquement ;
 - supprimer une entreprise supprime ses offres, vérifie qu'il n'en reste aucune, puis supprime l'entreprise (transaction ; la clé étrangère est en `RESTRICT`) ;
 - supprimer un compte conserve ses offres (`id_auteur` passe à NULL) ;
-- une offre créée ou modifiée par une entreprise est « en attente » : les étudiants ne voient que les offres validées ;
+- une offre créée par une entreprise est « en attente » (badge « Nouvelle offre » dans Validations) : les étudiants ne voient que les offres validées ;
+- modifier une offre déjà publiée crée une demande (table `modification_offre`, badge « Modification d'une offre publiée ») : l'école voit le comparatif actuel → proposé, et la version actuelle reste en ligne jusqu'à la validation ;
 - une modification de fiche (et de logo) proposée par une entreprise n'est appliquée qu'à sa validation ;
 - logo : PNG, JPEG ou WebP, 500 Ko maximum (pas de SVG).
 

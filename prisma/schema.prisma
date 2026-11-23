@@ -16,7 +16,8 @@
 //  - entreprise.logo : image stockée en base (survit aux déploiements) ;
 //  - modification_entreprise : modifications de fiche proposées par une entreprise,
 //    appliquées seulement après validation par l'école ;
-//  - favori : remplace « consulte » — offres mises en favori par un étudiant.
+//  - favori : remplace « consulte » — offres mises en favori par un étudiant ;
+//  - modification_offre : modifications d'offres publiées proposées par une entreprise.
 // SQLite ignore les longueurs VARCHAR(n) : les longueurs sont contrôlées par l'application.
 
 generator client {
@@ -69,12 +70,39 @@ model Offre {
   auteurId Int?         @map("id_auteur")
   auteur   Utilisateur? @relation(fields: [auteurId], references: [id], onDelete: SetNull)
 
-  favoris Favori[]
+  favoris       Favori[]
+  modifications ModificationOffre[]
 
   @@index([entrepriseId])
   @@index([statut])
   @@index([validation])
   @@map("offre")
+}
+
+// Modification d'une offre DÉJÀ PUBLIÉE (validée), proposée par un compte entreprise.
+// L'offre reste en ligne dans sa version actuelle ; la nouvelle version n'est appliquée
+// qu'après validation par l'école. (Une offre jamais validée est modifiée directement.)
+model ModificationOffre {
+  id       Int          @id @default(autoincrement()) @map("id_modification_offre")
+  offreId  Int          @map("id_offre")
+  offre    Offre        @relation(fields: [offreId], references: [id], onDelete: Cascade)
+  auteurId Int?         @map("id_auteur")
+  auteur   Utilisateur? @relation(fields: [auteurId], references: [id], onDelete: SetNull)
+
+  titre       String
+  type        String
+  statutOffre String    @map("statut_offre") // "ouverte" | "clôturée"
+  description String?
+  dateLimite  DateTime? @map("date_limite_offre")
+
+  statut     String    @default("en_attente") // "en_attente" | "validee" | "refusee"
+  motifRefus String?   @map("motif_refus")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  traiteeLe  DateTime? @map("traitee_le")
+
+  @@index([statut])
+  @@index([offreId])
+  @@map("modification_offre")
 }
 
 model Utilisateur {
@@ -90,9 +118,10 @@ model Utilisateur {
   entrepriseId Int?        @map("id_entreprise")
   entreprise   Entreprise? @relation(fields: [entrepriseId], references: [id], onDelete: SetNull)
 
-  offres        Offre[]
-  favoris       Favori[]
-  modifications ModificationEntreprise[]
+  offres             Offre[]
+  favoris            Favori[]
+  modifications      ModificationEntreprise[]
+  modificationsOffre ModificationOffre[]
 
   @@index([entrepriseId])
   @@map("utilisateurs")

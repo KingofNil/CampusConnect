@@ -18,7 +18,7 @@ import LogoEntreprise from "@/components/LogoEntreprise";
 import { messageErreur } from "@/lib/api/client";
 import { listerEntreprises } from "@/lib/api/entreprises";
 import { listerModifications } from "@/lib/api/modifications";
-import { listerOffres } from "@/lib/api/offres";
+import { listerDemandesOffres, listerOffres } from "@/lib/api/offres";
 import type { Entreprise } from "@/lib/entreprises";
 import { joursRestants, statutEffectif, type Offre } from "@/lib/offres";
 
@@ -37,10 +37,11 @@ export default function TableauDeBord() {
 
   useEffect(() => {
     let actif = true;
-    Promise.all([listerOffres(), listerEntreprises(), listerModifications()])
+    Promise.all([listerOffres(), listerEntreprises(), listerModifications(), listerDemandesOffres()])
       .then(
-        ([offres, entreprises, modifs]) =>
-          actif && setDonnees({ offres, entreprises, fichesEnAttente: modifs.length }),
+        ([offres, entreprises, modifs, demandes]) =>
+          actif &&
+          setDonnees({ offres, entreprises, fichesEnAttente: modifs.length + demandes.length }),
       )
       .catch((err) => actif && setErreur(messageErreur(err)));
     return () => {
@@ -114,7 +115,7 @@ export default function TableauDeBord() {
           icone={<Inbox size={18} />}
           label="À valider"
           valeur={stats?.aValider}
-          detail="offres et fiches proposées"
+          detail="nouvelles offres et modifications"
           ton={stats && stats.aValider > 0 ? "alerte" : undefined}
         />
       </section>

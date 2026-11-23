@@ -1,9 +1,15 @@
 import "server-only";
 import type { Utilisateur } from "@/lib/auth/utilisateurs";
 import { prisma } from "@/lib/db";
-import type { Prisma, Offre as OffreBase } from "@/lib/generated/prisma/client";
+import type {
+  ModificationOffre as ModifBase,
+  Offre as OffreBase,
+  Prisma,
+} from "@/lib/generated/prisma/client";
 import {
   aujourdhui,
+  type DemandeOffre,
+  type DemandeOffreAValider,
   type Offre,
   type OffreInput,
   type StatutOffre,
@@ -15,11 +21,15 @@ import { ErreurApi, texteOuNull } from "@/lib/serveur/api";
 import { validerOffre as validerChampsOffre } from "@/lib/validation";
 
 // Qui voit / fait quoi :
-//   école, admin  : toutes les offres ; créent des offres directement validées ;
-//                   valident ou refusent les offres proposées par les entreprises.
-//   entreprise    : uniquement les offres de sa fiche ; chaque création ou modification
-//                   repasse « en attente » jusqu'à la validation de l'école.
-//   étudiant      : uniquement les offres validées.
+//   école, admin  : toutes les offres ; créent et modifient des offres directement validées ;
+//                   valident ou refusent ce que proposent les entreprises.
+//   entreprise    : uniquement les offres de sa fiche.
+//                   - une offre créée attend la validation de l'école (« nouvelle offre ») ;
+//                   - modifier une offre DÉJÀ PUBLIÉE crée une demande de modification :
+//                     la version actuelle reste en ligne jusqu'à la validation ;
+//                   - une offre pas encore validée (ou refusée) est modifiée directement
+//                     et repart en validation.
+//   étudiant      : uniquement les offres validées (sans les demandes en cours).
 
 // ---------- Dates ----------
 // La date limite est stockée à minuit UTC du jour choisi ; elle est incluse.
@@ -28,7 +38,27 @@ const versDateBase = (jour: string) => new Date(`${jour.slice(0, 10)}T00:00:00.0
 const debutDuJour = () => versDateBase(aujourdhui());
 const estPassee = (date: Date | null) => date !== null && date < debutDuJour();
 
-function versOffre(o: OffreBase): Offre {
+// Dernière demande de modification de chaque offre (pour l'école et l'entreprise).
+const avecDerniereDemande = {
+  modifications: { orderBy: { createdAt: "desc" }, take: 1 },
+} as const satisfies Prisma.OffreInclude;
+
+function versDemande(m: ModifBase): DemandeOffre {
+  return {
+    id: m.id,
+    etat: m.statut as StatutValidation,
+    motifRefus: m.motifRefus,
+    createdAt: m.createdAt.toISOString(),
+    titre: m.titre,
+    type: m.type as TypeOffre,
+    statut: m.statutOffre as StatutOffre,
+    description: m.description,
+    dateLimite: m.dateLimite ? m.dateLimite.toISOString() : null,
+  };
+}
+
+function versOffre(o: OffreBase & { modifications?: ModifBase[] }, u?: Utilisateur): Offre {
+  const derniere = o.modifications?.[0];
   return {
     id: o.id,
     titre: o.titre,
@@ -41,6 +71,8 @@ function versOffre(o: OffreBase): Offre {
     validation: o.validation as StatutValidation,
     motifRefus: o.motifRefus,
     createdAt: o.createdAt.toISOString(),
+    // Les étudiants ne voient pas les demandes en cours.
+    demande: derniere && u?.role !== "etudiant" ? versDemande(derniere) : null,
   };
 }
 
@@ -105,6 +137,12 @@ function versColonnes(data: OffreInput) {
   };
 }
 
+async function relire(u: Utilisateur, id: number): Promise<Offre> {
+  const offre = await prisma.offre.findUnique({ where: { id }, include: avecDerniereDemande });
+  if (!offre) throw new ErreurApi(404, "Cette offre n'existe pas.");
+  return versOffre(offre, u);
+}
+
 // ---------- Fonctions exportées ----------
 
 export async function listerOffres(
@@ -119,16 +157,20 @@ export async function listerOffres(
         { entrepriseId: filtre.entrepriseId, statut: filtre.statut, validation: filtre.validation },
       ],
     },
+    include: avecDerniereDemande,
     orderBy: { id: "desc" },
   });
-  return offres.map(versOffre);
+  return offres.map((o) => versOffre(o, u));
 }
 
 export async function recupererOffre(u: Utilisateur, id: number): Promise<Offre> {
   await cloturerExpirees();
-  const offre = await prisma.offre.findFirst({ where: { id, ...visibles(u) } });
+  const offre = await prisma.offre.findFirst({
+    where: { id, ...visibles(u) },
+    include: avecDerniereDemande,
+  });
   if (!offre) throw new ErreurApi(404, "Cette offre n'existe pas.");
-  return versOffre(offre);
+  return versOffre(offre, u);
 }
 
 // L'auteur est l'utilisateur connecté. Une entreprise ne publie que pour sa fiche,
@@ -141,21 +183,44 @@ export async function creerOffre(u: Utilisateur, data: OffreInput): Promise<Offr
   }
   await verifierEntreprise(data.entrepriseId);
   const validation = u.role === "entreprise" ? "en_attente" : "validee";
-  return versOffre(
-    await prisma.offre.create({ data: { ...versColonnes(data), auteurId: u.id, validation } }),
-  );
+  const cree = await prisma.offre.create({
+    data: { ...versColonnes(data), auteurId: u.id, validation },
+  });
+  return relire(u, cree.id);
 }
 
-// L'auteur d'origine est conservé. Modifiée par l'entreprise, l'offre repasse en attente.
+// L'auteur d'origine est conservé. Voir l'en-tête pour le cas des entreprises.
 export async function modifierOffre(u: Utilisateur, id: number, data: OffreInput): Promise<Offre> {
-  await offreModifiable(u, id);
+  const offre = await offreModifiable(u, id);
   if (u.role === "entreprise") data = { ...data, entrepriseId: u.entrepriseId ?? -1 };
   await verifierEntreprise(data.entrepriseId);
+  const colonnes = versColonnes(data);
+
+  // Entreprise + offre publiée : demande de modification, l'offre actuelle reste en ligne.
+  // Une nouvelle demande remplace la précédente si elle n'a pas encore été traitée.
+  if (u.role === "entreprise" && offre.validation === "validee") {
+    await prisma.$transaction([
+      prisma.modificationOffre.deleteMany({ where: { offreId: id, statut: "en_attente" } }),
+      prisma.modificationOffre.create({
+        data: {
+          offreId: id,
+          auteurId: u.id,
+          titre: colonnes.titre,
+          type: colonnes.type,
+          statutOffre: colonnes.statut,
+          description: colonnes.description,
+          dateLimite: colonnes.dateLimite,
+        },
+      }),
+    ]);
+    return relire(u, id);
+  }
+
+  // Entreprise + offre pas encore validée (ou refusée) : modifiée directement, repart en validation.
   const revalidation =
     u.role === "entreprise" ? { validation: "en_attente", motifRefus: null } : {};
-  return versOffre(
-    await prisma.offre.update({ where: { id }, data: { ...versColonnes(data), ...revalidation } }),
-  );
+  await prisma.offre.update({ where: { id }, data: { ...colonnes, ...revalidation } });
+  return relire(u, id);
 }
 
 // Interrupteur ouverte / clôturée : pas besoin de revalidation.
@@ -167,16 +232,18 @@ export async function changerStatut(
   const offre = await offreModifiable(u, id);
   if (statut === "ouverte" && estPassee(offre.dateLimite))
     throw new ErreurApi(409, "La date limite est passée : modifie-la avant de rouvrir l'offre.");
-  return versOffre(await prisma.offre.update({ where: { id }, data: { statut } }));
+  await prisma.offre.update({ where: { id }, data: { statut } });
+  return relire(u, id);
 }
 
 export async function supprimerOffre(u: Utilisateur, id: number): Promise<void> {
   await offreModifiable(u, id);
-  await prisma.offre.delete({ where: { id } });
+  await prisma.offre.delete({ where: { id } }); // ses demandes partent en cascade
 }
 
-// École / admin : valide ou refuse une offre proposée par une entreprise.
+// École / admin : valide ou refuse une NOUVELLE offre proposée par une entreprise.
 export async function validerOffre(
+  u: Utilisateur,
   id: number,
   decision: "validee" | "refusee",
   motif: string | null,
@@ -185,10 +252,60 @@ export async function validerOffre(
   if (!offre) throw new ErreurApi(404, "Cette offre n'existe pas.");
   if (decision === "refusee" && !motif)
     throw new ErreurApi(400, "Indique le motif du refus.", { motif: "Le motif est obligatoire." });
-  return versOffre(
-    await prisma.offre.update({
+  await prisma.offre.update({
+    where: { id },
+    data: { validation: decision, motifRefus: decision === "refusee" ? motif : null },
+  });
+  return relire(u, id);
+}
+
+// ---------- Demandes de modification d'offres publiées ----------
+
+// École : demandes en attente, avec la version actuellement publiée pour comparer.
+export async function listerDemandesOffres(u: Utilisateur): Promise<DemandeOffreAValider[]> {
+  const demandes = await prisma.modificationOffre.findMany({
+    where: { statut: "en_attente" },
+    orderBy: { createdAt: "asc" },
+    include: { offre: true, auteur: { select: { prenom: true, nom: true } } },
+  });
+  return demandes.map((d) => ({
+    ...versDemande(d),
+    offreId: d.offreId,
+    auteur: d.auteur ? [d.auteur.prenom, d.auteur.nom].filter(Boolean).join(" ") : null,
+    actuelle: versOffre(d.offre, u),
+  }));
+}
+
+// École : validée → la nouvelle version remplace l'actuelle (même transaction) ; refusée → rien ne change.
+export async function traiterDemandeOffre(
+  id: number,
+  decision: "validee" | "refusee",
+  motif: string | null,
+): Promise<void> {
+  if (decision === "refusee" && !motif)
+    throw new ErreurApi(400, "Indique le motif du refus.", { motif: "Le motif est obligatoire." });
+  await prisma.$transaction(async (tx) => {
+    const d = await tx.modificationOffre.findUnique({ where: { id } });
+    if (!d) throw new ErreurApi(404, "Cette demande n'existe pas.");
+    if (d.statut !== "en_attente") throw new ErreurApi(409, "Cette demande a déjà été traitée.");
+    if (decision === "validee")
+      await tx.offre.update({
+        where: { id: d.offreId },
+        data: {
+          titre: d.titre,
+          type: d.type,
+          statut: estPassee(d.dateLimite) ? "clôturée" : d.statutOffre,
+          description: d.description,
+          dateLimite: d.dateLimite,
+        },
+      });
+    await tx.modificationOffre.update({
       where: { id },
-      data: { validation: decision, motifRefus: decision === "refusee" ? motif : null },
-    }),
-  );
+      data: {
+        statut: decision,
+        motifRefus: decision === "refusee" ? motif : null,
+        traiteeLe: new Date(),
+      },
+    });
+  });
 }

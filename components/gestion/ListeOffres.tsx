@@ -6,6 +6,7 @@ import {
   CalendarDays,
   CircleAlert,
   CircleCheck,
+  Clock,
   Pencil,
   Plus,
   Search,
@@ -324,6 +325,19 @@ function LigneOffre({
             {offre.validation === "refusee" && offre.motifRefus && (
               <p className="mt-2 rounded-md bg-danger-soft px-3 py-2 text-small text-danger">
                 Motif du refus : {offre.motifRefus}
+              </p>
+            )}
+            {offre.demande?.etat === "en_attente" && (
+              <p className="mt-2 flex items-center gap-2 rounded-md bg-warning-soft px-3 py-2 text-small font-medium text-warning">
+                <Clock size={16} aria-hidden className="shrink-0" />
+                Modification envoyée le {formaterDate(offre.demande.createdAt)}, en attente de
+                validation. La version ci-dessus reste en ligne.
+              </p>
+            )}
+            {offre.demande?.etat === "refusee" && (
+              <p className="mt-2 rounded-md bg-danger-soft px-3 py-2 text-small text-danger">
+                Dernière modification refusée
+                {offre.demande.motifRefus ? ` : ${offre.demande.motifRefus}` : "."}
               </p>
             )}
           </div>
