@@ -6,15 +6,12 @@ import { espaceDuRole, estPersonnelEcole } from "@/lib/roles";
 //   /offres     → tout compte connecté (sinon connexion étudiant)
 //   /entreprise → comptes entreprise
 //   /gestion    → comptes école et admin
-//   /connexion  → déjà connecté : renvoi vers son espace
+// /connexion reste accessible connecté : se reconnecter change de compte (utile en démo).
 // Les pages, actions et routes API revérifient la session et le rôle en base.
 export async function proxy(request: NextRequest) {
   const session = await lireJeton(request.cookies.get(COOKIE_SESSION)?.value);
   const { pathname } = request.nextUrl;
   const vers = (chemin: string) => NextResponse.redirect(new URL(chemin, request.url));
-
-  if (pathname.startsWith("/connexion"))
-    return session ? vers(espaceDuRole(session.role)) : NextResponse.next();
 
   if (!session) return vers(pathname.startsWith("/offres") ? "/connexion/etudiant" : "/connexion");
 
@@ -27,5 +24,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/gestion/:path*", "/entreprise/:path*", "/offres/:path*", "/connexion/:path*"],
+  matcher: ["/gestion/:path*", "/entreprise/:path*", "/offres/:path*"],
 };
