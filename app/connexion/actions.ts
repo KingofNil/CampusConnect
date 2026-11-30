@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { fermerSession, ouvrirSession } from "@/lib/auth/session";
-import { comptesDemo, connexionDemoActive } from "@/lib/auth/demo";
+import { comptesDemo } from "@/lib/auth/demo";
 import { trouverUtilisateurParEmail, verifierIdentifiants } from "@/lib/auth/utilisateurs";
 import { espaceDuRole, estRole } from "@/lib/roles";
 
@@ -47,14 +47,13 @@ export async function seConnecter(
 }
 
 // Connexion rapide (présentation) : connecte au compte de démo du rôle choisi.
-// Refusée côté serveur si la connexion de démo n'est pas activée (voir lib/auth/demo.ts).
 export async function seConnecterDemo(
   _etat: EtatConnexion | undefined,
   formData: FormData,
 ): Promise<EtatConnexion> {
   const role = formData.get("role");
-  if (!connexionDemoActive() || !estRole(role))
-    return { erreur: "La connexion rapide n'est pas disponible." };
+  if (!estRole(role))
+    return { erreur: "Rôle inconnu." };
 
   const utilisateur = await trouverUtilisateurParEmail(comptesDemo[role]);
   if (!utilisateur)

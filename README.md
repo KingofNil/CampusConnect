@@ -82,7 +82,7 @@ Comptes de démo (créés par le seed) :
 | `entreprise@campusconnect.fr` | `Entreprise2026!` | entreprise (TechNord) |
 | `etudiant@campusconnect.fr` | `Etudiant2026!` | étudiant |
 
-**Connexion rapide (présentation)** : les pages de connexion affichent un bouton par rôle qui connecte directement au compte de démo correspondant, sans identifiants. Elle est active en développement ; en production, ajouter `DEMO_CONNEXION=1` dans `.env.production` puis redéployer (et le retirer après la présentation).
+**Connexion rapide (présentation)** : les pages de connexion affichent un bouton par rôle qui connecte directement au compte de démo correspondant, sans identifiants. Elle est toujours active, en développement comme en production.
 
 Les mots de passe sont stockés hashés avec bcrypt. Change ceux des comptes de démo depuis `/gestion/comptes` si le site est utilisé pour de vrai.
 

@@ -6,7 +6,6 @@ import { seConnecterDemo } from "@/app/connexion/actions";
 import { libellesRole, roles } from "@/lib/roles";
 
 // Boutons de connexion rapide (présentation) : un par rôle, sans identifiants.
-// Affichés seulement si la connexion de démo est activée (voir lib/auth/demo.ts).
 export default function ConnexionDemo() {
   const [etat, action, enCours] = useActionState(seConnecterDemo, undefined);
 
