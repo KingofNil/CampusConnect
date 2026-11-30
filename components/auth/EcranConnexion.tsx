@@ -1,7 +1,9 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
+import ConnexionDemo from "@/components/auth/ConnexionDemo";
 import FormulaireConnexion from "@/components/auth/FormulaireConnexion";
+import { connexionDemoActive } from "@/lib/auth/demo";
 import logo from "@/public/logo/logo_campus_connect.png";
 
 // Écran de connexion commun. Après connexion, chaque compte arrive dans l'espace
@@ -37,6 +39,7 @@ export default function EcranConnexion({
           <div className="mt-6">
             <FormulaireConnexion />
           </div>
+          {connexionDemoActive() && <ConnexionDemo />}
           <p className="mt-6 border-t border-line pt-4 text-small text-ink-muted">
             Pas de compte ? Il est créé par l&apos;administrateur de l&apos;école.{" "}
             <Link href={autre.href} className="font-semibold text-plum hover:underline">

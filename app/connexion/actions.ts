@@ -2,8 +2,9 @@
 
 import { redirect } from "next/navigation";
 import { fermerSession, ouvrirSession } from "@/lib/auth/session";
-import { verifierIdentifiants } from "@/lib/auth/utilisateurs";
-import { espaceDuRole } from "@/lib/roles";
+import { comptesDemo, connexionDemoActive } from "@/lib/auth/demo";
+import { trouverUtilisateurParEmail, verifierIdentifiants } from "@/lib/auth/utilisateurs";
+import { espaceDuRole, estRole } from "@/lib/roles";
 
 export type EtatConnexion = {
   erreur?: string;
@@ -42,6 +43,24 @@ export async function seConnecter(
     };
   }
   // Chaque rôle arrive dans son espace, quelle que soit la page de connexion utilisée.
+  redirect(espaceDuRole(utilisateur.role));
+}
+
+// Connexion rapide (présentation) : connecte au compte de démo du rôle choisi.
+// Refusée côté serveur si la connexion de démo n'est pas activée (voir lib/auth/demo.ts).
+export async function seConnecterDemo(
+  _etat: EtatConnexion | undefined,
+  formData: FormData,
+): Promise<EtatConnexion> {
+  const role = formData.get("role");
+  if (!connexionDemoActive() || !estRole(role))
+    return { erreur: "La connexion rapide n'est pas disponible." };
+
+  const utilisateur = await trouverUtilisateurParEmail(comptesDemo[role]);
+  if (!utilisateur)
+    return { erreur: `Le compte de démo ${comptesDemo[role]} n'existe pas (lance npm run db:seed).` };
+
+  await ouvrirSession({ utilisateurId: utilisateur.id, role: utilisateur.role });
   redirect(espaceDuRole(utilisateur.role));
 }
 

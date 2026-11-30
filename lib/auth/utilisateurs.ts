@@ -71,6 +71,11 @@ export async function trouverUtilisateur(id: number): Promise<Utilisateur | null
   return compte ? sansMotDePasse(compte) : null;
 }
 
+export async function trouverUtilisateurParEmail(email: string): Promise<Utilisateur | null> {
+  const compte = await prisma.utilisateur.findUnique({ where: { email: normaliserEmail(email) } });
+  return compte ? sansMotDePasse(compte) : null;
+}
+
 export async function listerUtilisateurs(): Promise<Utilisateur[]> {
   const comptes = await prisma.utilisateur.findMany({ orderBy: { createdAt: "asc" } });
   return comptes.map(sansMotDePasse);
